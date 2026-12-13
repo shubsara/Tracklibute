@@ -8,6 +8,8 @@ import { INTEGRATION_PROVIDER_INFO, type IntegrationProviderKey } from "@/domain
 
 import { GmailIntegrationAdapter } from "./gmail/gmail.adapter";
 import { HubSpotIntegrationAdapter } from "./hubspot/hubspot.adapter";
+import { PipedriveIntegrationAdapter } from "./pipedrive/pipedrive.adapter";
+import { ZohoIntegrationAdapter } from "./zoho/zoho.adapter";
 
 /**
  * Placeholder adapter: declares the provider's capabilities so policy checks
@@ -37,6 +39,8 @@ const adapters: Record<IntegrationProviderKey, IntegrationAdapter> = {
   GMAIL: new GmailIntegrationAdapter(),
   HUBSPOT: new HubSpotIntegrationAdapter(),
   GOOGLE_CALENDAR: new PlaceholderAdapter("GOOGLE_CALENDAR"),
+  PIPEDRIVE: new PipedriveIntegrationAdapter(),
+  ZOHO_CRM: new ZohoIntegrationAdapter(),
 };
 
 export function getIntegrationAdapter(provider: IntegrationProviderKey): IntegrationAdapter {

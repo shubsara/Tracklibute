@@ -4,19 +4,19 @@ import { listCrmOwners } from "@/server/crm/owner-mapping.service";
 
 export const dynamic = "force-dynamic";
 
-/** HubSpot owner → teammate mapping (ADMIN edits; everyone can see). */
+/** CRM owner → teammate mapping (ADMIN edits; everyone can see). */
 export default async function CrmOwnersPage() {
   const auth = await requirePageAuth();
   const { owners, members } = await listCrmOwners(auth);
   const canEdit = hasRole(auth, "ADMIN");
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">HubSpot owners</h1>
+      <h1 className="text-2xl font-semibold">CRM owners</h1>
       <p className="text-xs text-neutral-500">
         Owners are matched to teammates by email automatically. A manual mapping is never overwritten by sync.
       </p>
       {owners.length === 0 ? (
-        <p className="text-sm text-neutral-500">No HubSpot owners synced yet.</p>
+        <p className="text-sm text-neutral-500">No CRM owners synced yet.</p>
       ) : (
         <ul className="divide-y text-sm">
           {owners.map((o) => (

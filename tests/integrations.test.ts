@@ -30,7 +30,7 @@ afterAll(async () => {
 
 describe("integration abstraction", () => {
   it("has an adapter per MVP provider; Gmail and HubSpot are real and read-only, Calendar is a placeholder", async () => {
-    expect([...INTEGRATION_PROVIDERS]).toEqual(["GMAIL", "HUBSPOT", "GOOGLE_CALENDAR"]);
+    expect([...INTEGRATION_PROVIDERS]).toEqual(["GMAIL", "HUBSPOT", "GOOGLE_CALENDAR", "PIPEDRIVE", "ZOHO_CRM"]);
     const gmail = getIntegrationAdapter("GMAIL");
     expect(gmail.requiredScopes).toEqual(["https://www.googleapis.com/auth/gmail.readonly"]);
     expect(gmail.capabilities).toEqual(["email.read"]);

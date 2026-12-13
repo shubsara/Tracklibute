@@ -157,7 +157,15 @@ Databases: `tracklibute_dev` (development) and `tracklibute_test` (tests only).
 | `HUBSPOT_REDIRECT_URI` | for HubSpot | Must exactly match the app's redirect URL (`…/api/integrations/hubspot/callback`) |
 | `HUBSPOT_REQUESTS_PER_10S` | | Client-side pacing (default **90**; HubSpot allows 110 / 10 s per installed app) |
 | `HUBSPOT_SYNC_RUN_BUDGET_SECONDS` | | Max seconds per HubSpot sync run before ending as *partial* (default **240**) |
-| `CRON_SECRET` | for cron | ≥ 32 chars. Bearer secret for `/api/internal/cron/hubspot-sync` and `/api/internal/cron/opportunity-health` |
+| `PIPEDRIVE_CLIENT_ID` / `PIPEDRIVE_CLIENT_SECRET` | for Pipedrive | Pipedrive OAuth app credentials. Without them Pipedrive returns 503 "not configured". |
+| `PIPEDRIVE_REDIRECT_URI` | for Pipedrive | Must exactly match the app's callback (`…/api/integrations/pipedrive/callback`) |
+| `PIPEDRIVE_REQUESTS_PER_SECOND` | | Client-side pacing (default **5**) |
+| `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` | for Zoho CRM | Zoho API Console *server-based* client credentials |
+| `ZOHO_REDIRECT_URI` | for Zoho CRM | Must exactly match the client's redirect URI (`…/api/integrations/zoho/callback`) |
+| `ZOHO_ACCOUNTS_URL` | | Accounts server that shows the consent page (default `https://accounts.zoho.com`; e.g. `https://accounts.zoho.in` for India). The user's own data centre is taken from the callback. |
+| `ZOHO_REQUESTS_PER_SECOND` | | Client-side pacing (default **5**) |
+| `CRM_SYNC_RUN_BUDGET_SECONDS` | | Max seconds per Pipedrive / Zoho sync run before ending as *partial* (default **240**) |
+| `CRON_SECRET` | for cron | ≥ 32 chars. Bearer secret for `/api/internal/cron/crm-sync`, `/api/internal/cron/hubspot-sync` and `/api/internal/cron/opportunity-health` |
 | `DEV_AUTH_ENABLED` | | `true` enables dev login. Always refused when `NODE_ENV=production`. |
 
 Tests read `.env.test`: the same keys, pointing at `tracklibute_test`. Create it with
@@ -248,6 +256,8 @@ write request is ever sent. There is no CI configured yet: run these gates local
 | `security` | No tokens, codes or bodies in responses, logs or audit. RLS on every table. Composite FKs. Email content triggers nothing. |
 | `hubspot-oauth` | Read-only scopes, OAuth 2026-03 token + introspection, secrets never in URLs, user-level / foreign-client / write-scope grants refused, refresh, reauth, disconnect |
 | `hubspot-sync` | Full and incremental sync, 10k search re-anchor, archiving, resume, rate limits, Pipelines 2026-09 and its UNAVAILABLE fallback, zero write requests |
+| `pipedrive` | OAuth (write-scope and missing-scope refusal, api_domain allow-list, forged state), one-CRM-per-org conflict, full / incremental / cursor-paged sync, token refresh and reauth, cron, Opportunity Health on Pipedrive deals, zero write requests |
+| `zoho` | READ-only scopes, data-centre and API-domain checks, HTTP-200 token errors, conflict, pipelines and picklist-only editions, COQL next activity (with per-deal and "unavailable" fallbacks), If-Modified-Since 304, page_token past 2,000 deals, refresh, reauth, Opportunity Health on Zoho deals, zero write requests |
 | `crm-isolation` | RLS on every CRM table, cross-tenant writes refused, owner-mapping authorization |
 | `email-activity` | Content-free derivation, eligibility rules, rebuild, member-readable but owner-writable rows |
 | `opportunity-health` | Deterministic states and reasons, dedupe, recommendation lifecycle, limited signal, unknown-status deals skipped |
@@ -386,6 +396,30 @@ Google's limits (Usage limits page, updated 2026-09-10):
   email (`AUTO_EMAIL`). An admin can override it (`MANUAL`), and sync never
   overwrites a manual mapping. Mappings feed "mine" filters and the
   limited-signal flag.
+
+### Pipedrive and Zoho CRM (read-only)
+
+- **One CRM per organization.** HubSpot, Pipedrive and Zoho CRM share one
+  sync engine (`src/server/crm/`). An organization connects one of them at a
+  time (a partial unique index plus a 409 on connect); disconnect it to switch.
+- **Pipedrive:** OAuth app with scopes `base`, `deals:read`, `contacts:read`,
+  `activities:read`, `users:read` and the callback
+  `…/api/integrations/pipedrive/callback`. Any `:full` or admin scope is
+  refused. Tokens go only to the company's own `https://*.pipedrive.com`
+  host. Deals come from API v2 (cursor paging, `updated_since` for
+  incremental runs). Open / won / lost comes from the deal's status, because
+  Pipedrive stages are never "closed".
+- **Zoho CRM:** a *server-based* client in the Zoho API Console with
+  multi-DC enabled and the redirect `…/api/integrations/zoho/callback`.
+  Only `.READ` scopes are requested and accepted. The accounts server from the
+  callback and the token's API domain must be the same known Zoho data centre
+  (US, EU, IN, AU, JP, CA, SA, UK, CN). Stages and won / lost come from each
+  pipeline's forecast type, or from the Stage picklist in editions without
+  pipelines. The next activity is read with read-only COQL; if COQL is not
+  available it stays unknown.
+- **Scheduler:** point it at `POST /api/internal/cron/crm-sync` (all three
+  CRMs). The older `hubspot-sync` route still works; a sync lease stops runs
+  from overlapping.
 
 ### EmailActivity (content-free, organization-readable)
 

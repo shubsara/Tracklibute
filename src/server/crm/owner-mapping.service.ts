@@ -5,10 +5,11 @@ import { z } from "zod";
 import { type AuthContext, requireRole } from "@/domain/auth/auth-context";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/server/audit/audit-log";
+import { CRM_PROVIDERS } from "@/domain/crm/providers";
 import { withOrgScope } from "@/server/db/org-scope";
 
 /**
- * HubSpot owner → Tracklibute member mapping.
+ * CRM owner (HubSpot, Pipedrive or Zoho CRM user) → Tracklibute member mapping.
  *
  *   AUTO_EMAIL  created by sync when the owner's email equals a member's email
  *   MANUAL      set by an ADMIN; never overwritten by sync
@@ -68,7 +69,7 @@ export async function listCrmOwners(auth: AuthContext): Promise<{ owners: CrmOwn
   return withOrgScope(auth, async (tx) => {
     const [owners, members] = await Promise.all([
       tx.crmOwner.findMany({
-        where: { organizationId: auth.organizationId, integration: { provider: "HUBSPOT", ownerUserId: null, status: { in: ["CONNECTED", "REAUTH_REQUIRED", "ERROR"] } } },
+        where: { organizationId: auth.organizationId, integration: { provider: { in: [...CRM_PROVIDERS] }, ownerUserId: null, status: { in: ["CONNECTED", "REAUTH_REQUIRED", "ERROR"] } } },
         include: { mapping: { include: { member: { include: { user: { select: { email: true, name: true } } } } } } },
         orderBy: [{ archived: "asc" }, { lastName: "asc" }, { firstName: "asc" }],
       }),

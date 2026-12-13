@@ -40,6 +40,26 @@ const envSchema = z.object({
   HUBSPOT_REQUESTS_PER_10S: z.coerce.number().int().min(1).max(1000).default(90),
   HUBSPOT_SYNC_RUN_BUDGET_SECONDS: z.coerce.number().int().min(10).max(3600).default(240),
 
+  // Pipedrive (read-only CRM connection; org-wide, connected by an ADMIN).
+  PIPEDRIVE_CLIENT_ID: optionalNonEmpty,
+  PIPEDRIVE_CLIENT_SECRET: optionalNonEmpty,
+  PIPEDRIVE_REDIRECT_URI: optionalNonEmpty.pipe(z.url().optional()),
+  // Client-side pacing. Pipedrive's burst limit depends on the plan; 5/s stays under the lowest one.
+  PIPEDRIVE_REQUESTS_PER_SECOND: z.coerce.number().int().min(1).max(100).default(5),
+
+  // Zoho CRM (read-only CRM connection; org-wide, connected by an ADMIN).
+  ZOHO_CLIENT_ID: optionalNonEmpty,
+  ZOHO_CLIENT_SECRET: optionalNonEmpty,
+  ZOHO_REDIRECT_URI: optionalNonEmpty.pipe(z.url().optional()),
+  // Accounts server where consent starts. With multi-DC enabled on the client,
+  // accounts.zoho.com sends each user on to their own data centre (IN, EU, ...).
+  ZOHO_ACCOUNTS_URL: optionalNonEmpty,
+  // Client-side pacing. Zoho limits concurrency and daily credits per edition; 5/s is conservative.
+  ZOHO_REQUESTS_PER_SECOND: z.coerce.number().int().min(1).max(100).default(5),
+
+  // Wall-clock budget for one Pipedrive / Zoho sync run (HubSpot keeps HUBSPOT_SYNC_RUN_BUDGET_SECONDS).
+  CRM_SYNC_RUN_BUDGET_SECONDS: z.coerce.number().int().min(10).max(3600).default(240),
+
   // Bearer secret for the Spec 03 internal cron endpoints (HubSpot sync, Opportunity Health).
   CRON_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
 
@@ -48,6 +68,9 @@ const envSchema = z.object({
   GMAIL_API_BASE_URL: optionalNonEmpty,
   HUBSPOT_API_BASE_URL: optionalNonEmpty,
   HUBSPOT_AUTH_BASE_URL: optionalNonEmpty,
+  PIPEDRIVE_OAUTH_BASE_URL: optionalNonEmpty,
+  PIPEDRIVE_API_BASE_URL: optionalNonEmpty,
+  ZOHO_TEST_BASE_URL: optionalNonEmpty,
 });
 
 export type Env = z.infer<typeof envSchema>;
