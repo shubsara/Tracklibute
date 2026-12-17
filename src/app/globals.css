@@ -1,5 +1,44 @@
 @import "tailwindcss";
 
+/* The app is light-only for now: `dark:` utilities never apply. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-accent: #2449d6;
+  --color-accent-hover: #1a36a8;
+  --color-accent-soft: #f1f4fe;
+  --color-page: #f5f6f8;
+  --color-ink: #0f172a;
+  --color-muted: #5b6474;
+  --color-muted-strong: #3e4757;
+  --color-line: #e3e6eb;
+
+  --color-nav: #0e1a2b;
+  --color-nav-active: #1d2c44;
+  --color-nav-line: #22324b;
+  --color-nav-text: #c9d2e0;
+  --color-nav-dim: #9aa6b8;
+
+  --color-risk-bg: #fde7da;
+  --color-risk-fg: #9a3412;
+  --color-risk-edge: #c2410c;
+  --color-attention-bg: #fef0c7;
+  --color-attention-fg: #7a4f00;
+  --color-attention-edge: #d69e2e;
+  --color-good-bg: #ddf3e4;
+  --color-good-fg: #166534;
+}
+
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
