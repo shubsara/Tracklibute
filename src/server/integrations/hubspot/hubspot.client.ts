@@ -48,15 +48,17 @@ export const HUBSPOT_ALLOWED_REQUESTS: readonly AllowedRequest[] = [
   // OAuth 2026-03: every secret travels in the form body, never in the URL.
   { endpoint: "oauth.token", method: "POST", path: /^\/oauth\/2026-03\/token$/ },
   { endpoint: "oauth.introspect", method: "POST", path: /^\/oauth\/2026-03\/token\/introspect$/ },
-  { endpoint: "owners.list", method: "GET", path: /^\/crm\/v3\/owners$/ },
+  // CRM reads on the date-versioned 2026-09 API (replaces the legacy
+  // /crm/v3/* and /crm/v4/associations/* paths, unsupported from 2027).
+  { endpoint: "owners.list", method: "GET", path: /^\/crm\/owners\/2026-09$/ },
   // Pipelines 2026-09 (read): deal pipelines only.
   { endpoint: "pipelines.deals", method: "GET", path: /^\/crm\/pipelines\/2026-09\/deals$/ },
-  { endpoint: "deals.list", method: "GET", path: /^\/crm\/v3\/objects\/deals$/ },
-  { endpoint: "contacts.list", method: "GET", path: /^\/crm\/v3\/objects\/contacts$/ },
-  { endpoint: "deals.search", method: "POST", path: /^\/crm\/v3\/objects\/deals\/search$/ },
-  { endpoint: "associations.batchRead", method: "POST", path: /^\/crm\/v4\/associations\/deals\/(contacts|companies)\/batch\/read$/ },
-  { endpoint: "contacts.batchRead", method: "POST", path: /^\/crm\/v3\/objects\/contacts\/batch\/read$/ },
-  { endpoint: "companies.batchRead", method: "POST", path: /^\/crm\/v3\/objects\/companies\/batch\/read$/ },
+  { endpoint: "deals.list", method: "GET", path: /^\/crm\/objects\/2026-09\/deals$/ },
+  { endpoint: "contacts.list", method: "GET", path: /^\/crm\/objects\/2026-09\/contacts$/ },
+  { endpoint: "deals.search", method: "POST", path: /^\/crm\/objects\/2026-09\/deals\/search$/ },
+  { endpoint: "associations.batchRead", method: "POST", path: /^\/crm\/associations\/2026-09\/deals\/(contacts|companies)\/batch\/read$/ },
+  { endpoint: "contacts.batchRead", method: "POST", path: /^\/crm\/objects\/2026-09\/contacts\/batch\/read$/ },
+  { endpoint: "companies.batchRead", method: "POST", path: /^\/crm\/objects\/2026-09\/companies\/batch\/read$/ },
 ];
 
 export class HubSpotRequestNotAllowedError extends Error {

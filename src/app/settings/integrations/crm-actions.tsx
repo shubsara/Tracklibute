@@ -3,15 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** ADMIN: HubSpot incremental sync, full reconciliation and disconnect (read-only connection). */
-export function HubSpotActions() {
+/** ADMIN: Sync now / Disconnect for the organization's read-only CRM connection. */
+export function CrmActions({ slug, displayName }: { slug: "hubspot" | "pipedrive" | "zoho"; displayName: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function call(method: "POST" | "DELETE", path: string, label: "sync" | "full-sync" | "disconnect") {
-    if (label === "disconnect" && !window.confirm("Disconnect HubSpot? Synced deals and health data are removed.")) return;
-    if (label === "full-sync" && !window.confirm("Run a full HubSpot reconciliation? This reads all deals and contacts and archives records no longer present in HubSpot. Tracklibute will not write to HubSpot.")) return;
+    if (label === "disconnect" && !window.confirm(`Disconnect ${displayName}? Synced deals and health data are removed.`)) return;
+    if (label === "full-sync" && !window.confirm(`Run a full ${displayName} reconciliation? This reads all deals and contacts and archives records no longer present in ${displayName}. Tracklibute will not write to ${displayName}.`)) return;
     setBusy(label);
     setMessage(null);
     try {
@@ -41,13 +41,15 @@ export function HubSpotActions() {
 
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
-      <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("POST", "/api/integrations/hubspot/sync", "sync")}>
+      <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("POST", `/api/integrations/${slug}/sync`, "sync")}>
         {busy === "sync" ? "Syncing…" : "Sync now"}
       </button>
-      <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("POST", "/api/integrations/hubspot/sync?full=true", "full-sync")}>
-        {busy === "full-sync" ? "Reconciling…" : "Full sync now"}
-      </button>
-      <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("DELETE", "/api/integrations/hubspot", "disconnect")}>
+      {slug === "hubspot" && (
+        <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("POST", `/api/integrations/${slug}/sync?full=true`, "full-sync")}>
+          {busy === "full-sync" ? "Reconciling…" : "Full sync now"}
+        </button>
+      )}
+      <button className="rounded border px-3 py-1" disabled={busy !== null} onClick={() => call("DELETE", `/api/integrations/${slug}`, "disconnect")}>
         Disconnect
       </button>
       {message && <span className="text-neutral-500">{message}</span>}

@@ -29,7 +29,7 @@ function ActionForm({ id, action, label, extra }: { id: string; action: string; 
   );
 }
 
-/** Recommendation inbox. Actions are internal only (nothing is written to HubSpot). */
+/** Recommendation inbox. Actions are internal only (nothing is written to the CRM). */
 export default async function RecommendationsPage({ searchParams }: { searchParams: Promise<{ status?: string; mine?: string }> }) {
   const auth = await requirePageAuth();
   const { status, mine } = await searchParams;

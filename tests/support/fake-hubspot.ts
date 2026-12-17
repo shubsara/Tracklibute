@@ -7,8 +7,8 @@ import type { TestClock } from "./fake-google";
 /**
  * In-process fake of the HubSpot endpoints Tracklibute uses:
  *   OAuth 2026-03 token (code + refresh) · OAuth 2026-03 introspection ·
- *   owners · deal pipelines (2026-09)
- *   deals list · deals search · v4 association batch read · contacts / companies batch read
+ *   owners (2026-09) · deal pipelines (2026-09)
+ *   deals list · deals search · association batch read · contacts / companies batch read (all 2026-09)
  * Records every request (method + path) so tests can prove nothing else —
  * in particular no write — is ever sent. Unknown requests get 404 and are
  * recorded in `unexpected`.
@@ -182,9 +182,9 @@ export class FakeHubSpot {
     const readPosts = [
       /^POST \/oauth\/2026-03\/token$/,
       /^POST \/oauth\/2026-03\/token\/introspect$/,
-      /^POST \/crm\/v3\/objects\/deals\/search$/,
-      /^POST \/crm\/v4\/associations\/deals\/(contacts|companies)\/batch\/read$/,
-      /^POST \/crm\/v3\/objects\/(contacts|companies)\/batch\/read$/,
+      /^POST \/crm\/objects\/2026-09\/deals\/search$/,
+      /^POST \/crm\/associations\/2026-09\/deals\/(contacts|companies)\/batch\/read$/,
+      /^POST \/crm\/objects\/2026-09\/(contacts|companies)\/batch\/read$/,
     ];
     return this.requests.filter((r) => !r.startsWith("GET ") && !readPosts.some((p) => p.test(r)));
   }
@@ -322,7 +322,7 @@ export class FakeHubSpot {
     const headers = this.rateHeaders();
     const json = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 
-    if (method === "GET" && path === "/crm/v3/owners") {
+    if (method === "GET" && path === "/crm/owners/2026-09") {
       return this.send(res, 200, { results: this.owners.filter((o) => !o.archived) }, headers);
     }
     if (method === "GET" && path === "/crm/pipelines/2026-09/deals") {
@@ -351,7 +351,7 @@ export class FakeHubSpot {
         })),
       }, headers);
     }
-    if (method === "GET" && path === "/crm/v3/objects/contacts") {
+    if (method === "GET" && path === "/crm/objects/2026-09/contacts") {
       const limit = Number(url.searchParams.get("limit") ?? "10");
       const after = Number(url.searchParams.get("after") ?? "0");
       const all = [...this.contacts.values()];
@@ -361,7 +361,7 @@ export class FakeHubSpot {
         ...(after + limit < all.length ? { paging: { next: { after: String(after + limit) } } } : {}),
       }, headers);
     }
-    if (method === "GET" && path === "/crm/v3/objects/deals") {
+    if (method === "GET" && path === "/crm/objects/2026-09/deals") {
       const limit = Number(url.searchParams.get("limit") ?? "10");
       const after = Number(url.searchParams.get("after") ?? "0");
       const all = [...this.deals.values()];
@@ -384,7 +384,7 @@ export class FakeHubSpot {
         ...(after + limit < all.length ? { paging: { next: { after: String(after + limit) } } } : {}),
       }, headers);
     }
-    if (method === "POST" && path === "/crm/v3/objects/deals/search") {
+    if (method === "POST" && path === "/crm/objects/2026-09/deals/search") {
       const filters = (json.filterGroups as Array<{ filters: Array<{ propertyName: string; operator: string; value: string }> }>)[0]!.filters;
       const since = Number(filters.find((f) => f.propertyName === "hs_lastmodifieddate" && f.operator === "GTE")!.value);
       const after = Number(json.after ?? "0");
@@ -400,7 +400,7 @@ export class FakeHubSpot {
         ...(after + limit < matching.length ? { paging: { next: { after: String(after + limit) } } } : {}),
       }, headers);
     }
-    const assoc = path.match(/^\/crm\/v4\/associations\/deals\/(contacts|companies)\/batch\/read$/);
+    const assoc = path.match(/^\/crm\/associations\/2026-09\/deals\/(contacts|companies)\/batch\/read$/);
     if (method === "POST" && assoc) {
       const kind = assoc[1] as "contacts" | "companies";
       const inputs = json.inputs as Array<{ id: string }>;
@@ -410,7 +410,7 @@ export class FakeHubSpot {
           .map((i) => ({ from: { id: i.id }, to: this.deals.get(i.id)![kind].map((id) => ({ toObjectId: Number(id), associationTypes: [] })) })),
       }, headers);
     }
-    const batch = path.match(/^\/crm\/v3\/objects\/(contacts|companies)\/batch\/read$/);
+    const batch = path.match(/^\/crm\/objects\/2026-09\/(contacts|companies)\/batch\/read$/);
     if (method === "POST" && batch) {
       const store = batch[1] === "contacts" ? this.contacts : this.companies;
       const inputs = json.inputs as Array<{ id: string }>;

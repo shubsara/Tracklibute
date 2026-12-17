@@ -111,6 +111,8 @@ enum IntegrationProvider {
   GMAIL
   HUBSPOT
   GOOGLE_CALENDAR
+  PIPEDRIVE
+  ZOHO_CRM
 
   @@map("integration_provider")
 }

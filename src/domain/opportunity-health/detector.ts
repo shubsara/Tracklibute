@@ -188,7 +188,7 @@ const REASON_TEXT: Record<ReasonCode, (r: HealthReason) => string> = {
   AWAITING_OUR_REPLY: (r) => `The buyer's last email has been unanswered for ${r.days ?? 0} days.`,
   AWAITING_BUYER_REPLY: (r) => `Our last email has been unanswered for ${r.days ?? 0} days.`,
   INACTIVE: (r) => `No email or CRM activity for ${r.days ?? 0} days.`,
-  NO_NEXT_ACTIVITY: () => "No next activity is scheduled in HubSpot.",
+  NO_NEXT_ACTIVITY: () => "No next activity is scheduled in the CRM.",
   UNTRACKABLE: () => "No contact email or company domain to track activity against.",
 };
 

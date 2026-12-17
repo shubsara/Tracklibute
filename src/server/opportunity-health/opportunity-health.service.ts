@@ -14,6 +14,7 @@ import { assertMetadataOnlyEvidence, type OpportunityHealthEvidence } from "@/do
 import { decideTransition, type RecommendationStatus } from "@/domain/recommendations/lifecycle";
 import { parseSystemConfig } from "@/domain/responsibilities/templates";
 import { AppError, ConflictError, NotFoundError, PolicyViolationError } from "@/lib/errors";
+import { CRM_PROVIDER_META, CRM_PROVIDERS, type CrmProviderKey, isCrmProvider } from "@/domain/crm/providers";
 import { log } from "@/lib/log";
 import { recordAudit } from "@/server/audit/audit-log";
 import { type Tx, withOrgScope } from "@/server/db/org-scope";
@@ -110,7 +111,7 @@ export async function runOpportunityHealth(auth: AuthContext, opts: OpportunityH
   const actor = opts.trigger === "manual" ? "USER" : "SYSTEM";
   const now = opts.now ?? new Date();
 
-  const { responsibility, integrationId, config } = await withOrgScope(auth, async (tx) => {
+  const { responsibility, integrationId, provider, config } = await withOrgScope(auth, async (tx) => {
     const responsibility = await tx.responsibility.findFirst({
       where: { organizationId: auth.organizationId, templateKey: "opportunity_health" },
     });
@@ -119,12 +120,22 @@ export async function runOpportunityHealth(auth: AuthContext, opts: OpportunityH
     }
     if (responsibility.status !== "ACTIVE") throw new PolicyViolationError("Opportunity Health is paused");
     const integration = await tx.integration.findFirst({
-      where: { organizationId: auth.organizationId, provider: "HUBSPOT", ownerUserId: null, status: "CONNECTED" },
-      select: { id: true },
+      where: { organizationId: auth.organizationId, provider: { in: [...CRM_PROVIDERS] }, ownerUserId: null, status: "CONNECTED" },
+      select: { id: true, provider: true },
+      orderBy: { createdAt: "asc" },
     });
-    if (!integration) throw new PolicyViolationError("HubSpot is not connected");
+    if (!integration) {
+      // Name the CRM the organization uses (HubSpot unless another CRM was set up).
+      const any = await tx.integration.findFirst({
+        where: { organizationId: auth.organizationId, provider: { in: [...CRM_PROVIDERS] }, ownerUserId: null, status: { not: "DISCONNECTED" } },
+        select: { provider: true },
+        orderBy: { updatedAt: "desc" },
+      });
+      const name = any && isCrmProvider(any.provider) ? CRM_PROVIDER_META[any.provider].displayName : "HubSpot";
+      throw new PolicyViolationError(`${name} is not connected`);
+    }
     const config = parseSystemConfig("opportunity_health", responsibility.config) as unknown as OpportunityHealthConfig;
-    return { responsibility, integrationId: integration.id, config };
+    return { responsibility, integrationId: integration.id, provider: integration.provider as CrmProviderKey, config };
   });
 
   // Claim the run. A crashed run older than STALE_RUN_MS is failed first.
@@ -286,6 +297,7 @@ export async function runOpportunityHealth(auth: AuthContext, opts: OpportunityH
           await applyRecommendation(tx, auth, {
             responsibilityId: responsibility.id,
             runId: run.id,
+            provider,
             deal,
             evaluation,
             evidence,
@@ -464,6 +476,7 @@ async function applyRecommendation(
   input: {
     responsibilityId: string;
     runId: string;
+    provider: CrmProviderKey;
     deal: { id: string; externalId: string; name: string };
     evaluation: HealthEvaluation;
     evidence: OpportunityHealthEvidence;
@@ -490,7 +503,7 @@ async function applyRecommendation(
     summary,
     severity: SEVERITY[evaluation.state as "NEEDS_ATTENTION" | "AT_RISK"],
     evidence: input.evidence as unknown as Prisma.InputJsonValue,
-    subjectRef: { provider: "HUBSPOT", kind: "deal", externalId: input.deal.externalId } as Prisma.InputJsonValue,
+    subjectRef: { provider: input.provider, kind: "deal", externalId: input.deal.externalId } as Prisma.InputJsonValue,
     lastDetectedAt: now,
     responsibilityRunId: input.runId,
     dealId: input.deal.id,

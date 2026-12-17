@@ -136,7 +136,7 @@ describe("full reconcile", () => {
 });
 
 describe("incremental", () => {
-  it("fetches only deals modified since the watermark; associations via v4 batch read", async () => {
+  it("fetches only deals modified since the watermark; associations via the 2026-09 batch read", async () => {
     const { admin, integrationId } = await setup();
     const old = hubspot.addDeal({ dealname: "Old", hs_lastmodifieddate: isoDaysAgo(10) });
     await syncHubSpot(admin, { trigger: "manual" });
@@ -145,9 +145,9 @@ describe("incremental", () => {
     hubspot.requests = [];
     const r = await syncHubSpot(admin, { trigger: "manual" });
     expect(r).toMatchObject({ mode: "incremental", outcome: "completed", dealsUpserted: 1, contactsUpserted: 1 });
-    expect(hubspot.requests).toContain("POST /crm/v3/objects/deals/search");
-    expect(hubspot.requests).toContain("POST /crm/v4/associations/deals/contacts/batch/read");
-    expect(hubspot.requests).not.toContain("GET /crm/v3/objects/deals");
+    expect(hubspot.requests).toContain("POST /crm/objects/2026-09/deals/search");
+    expect(hubspot.requests).toContain("POST /crm/associations/2026-09/deals/contacts/batch/read");
+    expect(hubspot.requests).not.toContain("GET /crm/objects/2026-09/deals");
     const rows = await deals(integrationId);
     expect(rows.find((d) => d.externalId === fresh.id)!.contacts).toHaveLength(1);
     expect(rows.find((d) => d.externalId === old.id)).toBeTruthy();
@@ -194,7 +194,7 @@ describe("incremental", () => {
     hubspot.requests = [];
     const result = await syncHubSpot(admin, { trigger: "manual" });
     expect(result.mode).toBe("full");
-    expect(hubspot.requests).toContain("GET /crm/v3/objects/contacts");
+    expect(hubspot.requests).toContain("GET /crm/objects/2026-09/contacts");
     expect(await ownerDb().crmContact.findFirstOrThrow({ where: { integrationId, externalId: c.id } })).toMatchObject({
       lifecycleStage: "salesqualifiedlead",
       leadStatus: "in_progress",
@@ -225,7 +225,7 @@ describe("limits and safety", () => {
   it("backs off on a 429 (Retry-After) and completes", async () => {
     const { admin, integrationId } = await setup();
     hubspot.addDeal({ dealname: "D" });
-    hubspot.fail(/^\/crm\/v3\/objects\/deals$/, 429, 2, { status: "error", errorType: "RATE_LIMIT", policyName: "TEN_SECONDLY_ROLLING" }, { "retry-after": "1" });
+    hubspot.fail(/^\/crm\/objects\/2026-09\/deals$/, 429, 2, { status: "error", errorType: "RATE_LIMIT", policyName: "TEN_SECONDLY_ROLLING" }, { "retry-after": "1" });
     const clock = new VirtualClock();
     const source = createHubSpotCrmSource(admin, integrationId, { clock });
     const r = await syncHubSpot(admin, { trigger: "manual", source, clock, deadlineAt: Number.POSITIVE_INFINITY });
@@ -267,7 +267,7 @@ describe("limits and safety", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.data).toMatchObject({ mode: "full", outcome: "completed", contactsUpserted: 1 });
-    expect(hubspot.requests).toContain("GET /crm/v3/objects/contacts");
+    expect(hubspot.requests).toContain("GET /crm/objects/2026-09/contacts");
     expect(await ownerDb().crmContact.findFirstOrThrow({
       where: { organizationId: org.organizationId, integrationId, externalId: contact.id },
     })).toMatchObject({ lifecycleStage: "salesqualifiedlead" });
@@ -276,7 +276,7 @@ describe("limits and safety", () => {
 
   it("transient failures keep progress and leave the integration CONNECTED", async () => {
     const { admin, integrationId } = await setup();
-    hubspot.fail(/^\/crm\/v3\/owners$/, 503, 10);
+    hubspot.fail(/^\/crm\/owners\/2026-09$/, 503, 10);
     await expect(syncHubSpot(admin, { trigger: "manual" })).rejects.toMatchObject({ code: "upstream_error" });
     const row = await integration(integrationId);
     expect(row.status).toBe("CONNECTED");
@@ -286,7 +286,7 @@ describe("limits and safety", () => {
 
   it("missing scopes at the API (403 MISSING_SCOPES) require reconnecting", async () => {
     const { admin, integrationId } = await setup();
-    hubspot.fail(/^\/crm\/v3\/owners$/, 403, 1, { status: "error", category: "MISSING_SCOPES" });
+    hubspot.fail(/^\/crm\/owners\/2026-09$/, 403, 1, { status: "error", category: "MISSING_SCOPES" });
     await expect(syncHubSpot(admin, { trigger: "manual" })).rejects.toMatchObject({ code: "policy_violation" });
     expect((await integration(integrationId)).status).toBe("REAUTH_REQUIRED");
   });
