@@ -10,6 +10,7 @@ import {
 } from "@/server/integrations/hubspot/hubspot.client";
 import { mapCompany, mapDeal, mapStages, parseHubSpotDate } from "@/server/integrations/hubspot/hubspot.mapper";
 import { isWriteScope } from "@/server/integrations/hubspot/hubspot.oauth";
+import { hubspotObjectSchema } from "@/server/integrations/hubspot/hubspot.types";
 
 import { VirtualClock } from "../support/fake-google";
 
@@ -66,14 +67,39 @@ describe("read-only allow-list", () => {
       ["DELETE", "/crm/pipelines/2026-09/deals/default/stages/s1"],
       ["GET", "/crm/pipelines/2026-09/tickets"],
       ["GET", "/crm/v3/objects/deals/../tasks"],
+      // Legacy v3/v4 read paths (unsupported from 2027) are replaced by 2026-09.
+      ["GET", "/crm/v3/owners"],
+      ["GET", "/crm/v3/objects/deals"],
+      ["POST", "/crm/v3/objects/deals/search"],
+      ["POST", "/crm/v4/associations/deals/contacts/batch/read"],
+      ["POST", "/crm/v3/objects/contacts/batch/read"],
+      ["POST", "/crm/v3/objects/companies/batch/read"],
+      // 2026-09 writes stay unreachable too.
+      ["POST", "/crm/objects/2026-09/deals"],
+      ["PATCH", "/crm/objects/2026-09/deals/123"],
+      ["POST", "/crm/objects/2026-09/deals/batch/update"],
+      ["POST", "/crm/objects/2026-09/deals/batch/archive"],
+      ["POST", "/crm/associations/2026-09/deals/contacts/batch/create"],
+      ["POST", "/crm/objects/2026-09/tasks/batch/read"],
+      ["GET", "/crm/objects/2026-09/deals/../tasks"],
     ];
+    const allowed: Array<[string, string]> = [
+      ["GET", "/crm/owners/2026-09"],
+      ["GET", "/crm/objects/2026-09/deals"],
+      ["POST", "/crm/objects/2026-09/deals/search"],
+      ["POST", "/crm/associations/2026-09/deals/contacts/batch/read"],
+      ["POST", "/crm/associations/2026-09/deals/companies/batch/read"],
+      ["POST", "/crm/objects/2026-09/contacts/batch/read"],
+      ["POST", "/crm/objects/2026-09/companies/batch/read"],
+    ];
+    for (const [m, p] of allowed) expect(() => assertAllowedHubSpotRequest(m, p)).not.toThrow();
     for (const [m, p] of refused) expect(() => assertAllowedHubSpotRequest(m, p)).toThrow(HubSpotRequestNotAllowedError);
   });
 
   it("refuses before any network call", async () => {
     const { c, calls } = client([]);
-    await expect(c.query("deals.search", "/crm/v3/objects/deals/batch/update", {})).rejects.toBeInstanceOf(HubSpotRequestNotAllowedError);
-    await expect(c.get("deals.list", "/crm/v3/objects/tasks")).rejects.toBeInstanceOf(HubSpotRequestNotAllowedError);
+    await expect(c.query("deals.search", "/crm/objects/2026-09/deals/batch/update", {})).rejects.toBeInstanceOf(HubSpotRequestNotAllowedError);
+    await expect(c.get("deals.list", "/crm/objects/2026-09/tasks")).rejects.toBeInstanceOf(HubSpotRequestNotAllowedError);
     expect(calls).toEqual([]);
   });
 
@@ -88,38 +114,38 @@ describe("HubSpotClient error handling", () => {
   it("429 honours Retry-After then succeeds", async () => {
     const clock = new VirtualClock();
     const { c } = client([err(429, { policyName: "TEN_SECONDLY_ROLLING" }, { "retry-after": "2" }), ok({ results: [] })], { clock });
-    await expect(c.get("owners.list", "/crm/v3/owners")).resolves.toEqual({ results: [] });
+    await expect(c.get("owners.list", "/crm/owners/2026-09")).resolves.toEqual({ results: [] });
     expect(clock.sleeps).toContain(2000);
   });
 
   it("DAILY 429 stops immediately (no retries)", async () => {
     const { c, calls } = client([err(429, { policyName: "DAILY" })]);
-    await expect(c.get("owners.list", "/crm/v3/owners")).rejects.toMatchObject({ kind: "daily_limit" });
+    await expect(c.get("owners.list", "/crm/owners/2026-09")).rejects.toMatchObject({ kind: "daily_limit" });
     expect(calls).toHaveLength(1);
   });
 
   it("a nearly spent daily allowance stops the run", async () => {
     const { c } = client([ok({ results: [] }, { "x-hubspot-ratelimit-daily": "250000", "x-hubspot-ratelimit-daily-remaining": "100" })]);
-    await expect(c.get("owners.list", "/crm/v3/owners")).rejects.toMatchObject({ kind: "daily_limit" });
+    await expect(c.get("owners.list", "/crm/owners/2026-09")).rejects.toMatchObject({ kind: "daily_limit" });
   });
 
   it("401 forces exactly one token refresh", async () => {
     const { c, refreshed } = client([err(401, { category: "EXPIRED_AUTHENTICATION" }), ok({ results: [] })]);
-    await c.get("owners.list", "/crm/v3/owners");
+    await c.get("owners.list", "/crm/owners/2026-09");
     expect(refreshed()).toBe(1);
     const second = client([err(401, {}), err(401, {})]);
-    await expect(second.c.get("owners.list", "/crm/v3/owners")).rejects.toMatchObject({ kind: "unauthorized" });
+    await expect(second.c.get("owners.list", "/crm/owners/2026-09")).rejects.toMatchObject({ kind: "unauthorized" });
   });
 
   it("403 MISSING_SCOPES is insufficient_scope; other 403s are forbidden; 5xx retried", async () => {
-    await expect(client([err(403, { category: "MISSING_SCOPES" })]).c.get("owners.list", "/crm/v3/owners")).rejects.toMatchObject({ kind: "insufficient_scope" });
-    await expect(client([err(403, { category: "OTHER" })]).c.get("owners.list", "/crm/v3/owners")).rejects.toMatchObject({ kind: "forbidden" });
-    await expect(client([err(502, {}), ok({ results: [] })]).c.get("owners.list", "/crm/v3/owners")).resolves.toEqual({ results: [] });
+    await expect(client([err(403, { category: "MISSING_SCOPES" })]).c.get("owners.list", "/crm/owners/2026-09")).rejects.toMatchObject({ kind: "insufficient_scope" });
+    await expect(client([err(403, { category: "OTHER" })]).c.get("owners.list", "/crm/owners/2026-09")).rejects.toMatchObject({ kind: "forbidden" });
+    await expect(client([err(502, {}), ok({ results: [] })]).c.get("owners.list", "/crm/owners/2026-09")).resolves.toEqual({ results: [] });
   });
 
   it("errors never carry response bodies", async () => {
     try {
-      await client([err(400, { status: "error", message: "deal 'Secret Project' invalid" })]).c.get("owners.list", "/crm/v3/owners");
+      await client([err(400, { status: "error", message: "deal 'Secret Project' invalid" })]).c.get("owners.list", "/crm/owners/2026-09");
     } catch (e) {
       expect(e).toBeInstanceOf(HubSpotApiError);
       expect(String((e as Error).message)).not.toContain("Secret Project");
@@ -156,6 +182,15 @@ describe("mapper", () => {
     expect(d.nextActivityAt).toBeInstanceOf(Date);
     expect(parseHubSpotDate("garbage")).toBeNull();
     expect(mapCompany({ id: "9", properties: { domain: "https://www.Buyer.io" } }).domain).toBe("buyer.io");
+  });
+
+  it("embedded associations under unknown keys stay UNKNOWN so sync uses the associations batch read", () => {
+    // A 2026-09 list response that keyed associations differently must not read as "no contacts".
+    const parsed = hubspotObjectSchema.parse({ id: "78", properties: {}, associations: { deal_to_contact: { results: [{ id: "5" }] } } });
+    expect(mapDeal(parsed)).toMatchObject({ contactIds: null, companyIds: null });
+    expect(mapDeal({ id: "79", properties: {}, associations: {} })).toMatchObject({ contactIds: null, companyIds: null });
+    expect(mapDeal({ id: "80", properties: {} })).toMatchObject({ contactIds: null, companyIds: null });
+    expect(mapDeal({ id: "81", properties: {}, associations: { companies: { results: [{ id: "9" }] } } })).toMatchObject({ contactIds: [], companyIds: ["9"] });
   });
 
   it("stages (2026-09 shape): missing or unusable isClosed stays UNKNOWN, never defaulted", () => {
