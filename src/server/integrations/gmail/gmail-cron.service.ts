@@ -1,24 +1,22 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
-
 import { getEnv } from "@/lib/env";
-import { ServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 import { log } from "@/lib/log";
 import { contextFromIdentity } from "@/server/auth/resolve";
 import { getAppDb } from "@/server/db/client";
+import { verifyBearerAgainst } from "@/server/http/cron-auth";
 import { runLeadHealthAfterSync } from "@/server/lead-health/lead-health.service";
 
 import { syncGmailMailbox } from "./gmail-sync.service";
 
-/** Constant-time comparison of the presented cron secret (lengths hidden via HMAC). */
+/**
+ * Gmail cron credentials: `Authorization: Bearer` with either
+ * GMAIL_SYNC_CRON_SECRET or the shared CRON_SECRET, so one scheduler secret
+ * can drive every internal cron endpoint. Constant-time, lengths hidden.
+ */
 export function verifyCronSecret(headers: Headers): void {
-  const secret = getEnv().GMAIL_SYNC_CRON_SECRET;
-  if (!secret) throw new ServiceUnavailableError("Gmail cron sync is not configured");
-  const presented = (headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const a = createHmac("sha256", "cron").update(presented).digest();
-  const b = createHmac("sha256", "cron").update(secret).digest();
-  if (!presented || !timingSafeEqual(a, b)) throw new UnauthenticatedError("Invalid cron credentials");
+  const env = getEnv();
+  verifyBearerAgainst(headers, [env.GMAIL_SYNC_CRON_SECRET, env.CRON_SECRET], "Gmail cron sync is not configured");
 }
 
 export interface CronRunSummary {

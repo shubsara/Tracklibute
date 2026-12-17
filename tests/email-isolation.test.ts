@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { GET as threadDetail } from "@/app/api/email/threads/[id]/route";
 import { GET as threadList } from "@/app/api/email/threads/route";
-import { POST as cron } from "@/app/api/internal/cron/gmail-sync/route";
+import { GET as cronGet, POST as cron } from "@/app/api/internal/cron/gmail-sync/route";
 import { GET as integrations } from "@/app/api/integrations/route";
 import { DELETE as gmailDisconnect, GET as gmailStatus } from "@/app/api/integrations/gmail/route";
 import { POST as gmailSync } from "@/app/api/integrations/gmail/sync/route";
 import type { AuthContext } from "@/domain/auth/auth-context";
-import { getEnv } from "@/lib/env";
+import { getEnv, resetEnvCache } from "@/lib/env";
 import { NotFoundError } from "@/lib/errors";
 import { issueSessionToken } from "@/server/auth/session-token";
 import { disconnectAppDb, getAppDb } from "@/server/db/client";
@@ -198,6 +198,25 @@ describe("protected cron endpoint", () => {
     expect(await ownerDb().emailMessage.count({ where: { integrationId: ids.a1Integration } })).toBe(2);
     const sys = await ownerDb().auditLog.findFirst({ where: { entityId: ids.a1Integration, event: "gmail.sync_completed", actorType: "SYSTEM" } });
     expect(sys?.actorUserId).toBeNull();
+  });
+
+  it("accepts the shared CRON_SECRET and a GET (one scheduler secret for every cron route)", async () => {
+    const shared = "shared-cron-secret-for-tests-0123456789";
+    const prev = process.env.CRON_SECRET;
+    process.env.CRON_SECRET = shared;
+    resetEnvCache();
+    try {
+      const viaGet = await cronGet(new Request("http://localhost/api/internal/cron/gmail-sync", { headers: { authorization: `Bearer ${shared}` } }));
+      expect(viaGet.status).toBe(200);
+      const gmailSecretStillWorks = await cronGet(new Request("http://localhost/api/internal/cron/gmail-sync", { headers: { authorization: `Bearer ${CRON_SECRET}` } }));
+      expect(gmailSecretStillWorks.status).toBe(200);
+      const wrong = await cronGet(new Request("http://localhost/api/internal/cron/gmail-sync", { headers: { authorization: "Bearer shared-cron-secret-for-tests-0123456780" } }));
+      expect(wrong.status).toBe(401);
+    } finally {
+      if (prev === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = prev;
+      resetEnvCache();
+    }
   });
 });
 
