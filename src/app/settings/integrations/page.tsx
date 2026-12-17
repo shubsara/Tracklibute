@@ -5,6 +5,8 @@ import { CRM_PROVIDER_META, CRM_PROVIDERS, type CrmProviderKey } from "@/domain/
 import { requirePageAuth } from "@/server/auth/page-session";
 import { getCrmStatus, type CrmStatusDTO } from "@/server/crm/crm-connection.service";
 import { getGmailStatus } from "@/server/integrations/gmail/gmail-connection.service";
+import { getLeadHealthLastRun, type LeadHealthLastRun } from "@/server/lead-health/lead-health.service";
+import { listResponsibilities } from "@/server/responsibilities/responsibilities.service";
 
 import { GmailActions } from "./gmail-actions";
 import { CrmActions } from "./crm-actions";
@@ -54,17 +56,22 @@ const RESPONSIBILITY_NOTICES: Record<string, string> = {
 export default async function IntegrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ gmail?: string; hubspot?: string; pipedrive?: string; zoho?: string; responsibilities?: string }>;
+  searchParams: Promise<{ gmail?: string; hubspot?: string; pipedrive?: string; zoho?: string; responsibilities?: string; lead_health?: string }>;
 }) {
   const auth = await requirePageAuth();
-  const [status, hubspot, pipedrive, zoho, params] = await Promise.all([
+  const [status, hubspot, pipedrive, zoho, responsibilities, params] = await Promise.all([
     getGmailStatus(auth),
     getCrmStatus(auth, "HUBSPOT"),
     getCrmStatus(auth, "PIPEDRIVE"),
     getCrmStatus(auth, "ZOHO_CRM"),
+    listResponsibilities(auth),
     searchParams,
   ]);
-  const { gmail, responsibilities: respNotice } = params;
+  const { gmail, responsibilities: respNotice, lead_health: leadHealthNotice } = params;
+  const leadHealthRow = responsibilities.find((r) => r.templateKey === "lead_health") ?? null;
+  const leadHealth: LeadHealthCardInfo | null = leadHealthRow
+    ? { id: leadHealthRow.id, status: leadHealthRow.status, lastRun: await getLeadHealthLastRun(auth, leadHealthRow.id) }
+    : null;
   const crms: Record<CrmProviderKey, CrmStatusDTO> = { HUBSPOT: hubspot, PIPEDRIVE: pipedrive, ZOHO_CRM: zoho };
   const crmNotice = CRM_PROVIDERS.map((p) => CRM_NOTICES[p][params[CRM_PROVIDER_META[p].slug] ?? ""]).find(Boolean);
   const canConnect = auth.role !== "VIEWER";
@@ -76,9 +83,10 @@ export default async function IntegrationsPage({
       {gmail && NOTICES[gmail] && <p className="text-sm text-neutral-600">{NOTICES[gmail]}</p>}
       {crmNotice && <p className="text-sm text-neutral-600">{crmNotice}</p>}
       {respNotice && RESPONSIBILITY_NOTICES[respNotice] && <p className="text-sm text-neutral-600">{RESPONSIBILITY_NOTICES[respNotice]}</p>}
+      {leadHealthNotice === "ran" && <p className="text-sm text-neutral-600">Lead Health run finished. Latest evaluation details are shown below.</p>}
 
       {CRM_PROVIDERS.map((p) => (
-        <CrmCard key={p} crm={crms[p]} isAdmin={isAdmin} />
+        <CrmCard key={p} crm={crms[p]} isAdmin={isAdmin} leadHealth={p === "HUBSPOT" ? leadHealth : null} />
       ))}
 
       <div className="space-y-3 rounded border p-4">
@@ -135,7 +143,61 @@ export default async function IntegrationsPage({
   );
 }
 
-function CrmCard({ crm, isAdmin }: { crm: CrmStatusDTO; isAdmin: boolean }) {
+interface LeadHealthCardInfo {
+  id: string;
+  status: string;
+  lastRun: LeadHealthLastRun | null;
+}
+
+/** Lead Health evaluates qualified HubSpot contacts (HubSpot only for now). */
+function LeadHealthSection({ leadHealth, isAdmin }: { leadHealth: LeadHealthCardInfo; isAdmin: boolean }) {
+  const run = leadHealth.lastRun;
+  return (
+    <div className="space-y-2 border-t pt-3 text-sm">
+      <p className="font-medium">Lead Health</p>
+      {leadHealth.status !== "ACTIVE" ? (
+        <p className="text-amber-700">Installed but {leadHealth.status.toLowerCase()}.</p>
+      ) : (
+        <>
+          <p className="text-neutral-600">
+            Evaluates qualified HubSpot contacts, using matched Gmail activity and CRM activity timestamps. Active deals and customer contacts are excluded.
+          </p>
+          {run && (
+            <div className="space-y-1 text-neutral-600">
+              <p>
+                Last run {run.status.toLowerCase()}
+                {run.finishedAt ? ` at ${fmt(run.finishedAt)}` : ""}
+                {run.error ? ` · ${run.error}` : ""}
+              </p>
+              {run.summary?.contactsFound !== undefined && (
+                <>
+                  <p>
+                    {run.summary.contactsEvaluated ?? 0} of {run.summary.contactsFound} contacts evaluated.
+                  </p>
+                  <p className="text-xs">
+                    Not qualified: {run.summary.contactsNotQualified ?? 0} · Excluded by status: {run.summary.contactsExcludedByStatus ?? 0} · Blocked by deal:{" "}
+                    {run.summary.contactsBlockedByDeal ?? 0} · Missing email: {run.summary.contactsMissingEmail ?? 0}
+                  </p>
+                  <p className="text-xs">
+                    Needs attention: {run.summary.needsAttention ?? 0} · At risk: {run.summary.atRisk ?? 0} · Recommendations created:{" "}
+                    {run.summary.created ?? 0}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {isAdmin && leadHealth.status === "ACTIVE" && (
+        <form method="post" action={`/api/responsibilities/${leadHealth.id}/run`}>
+          <button type="submit" className="rounded border px-3 py-1">Run Lead Health now</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function CrmCard({ crm, isAdmin, leadHealth }: { crm: CrmStatusDTO; isAdmin: boolean; leadHealth: LeadHealthCardInfo | null }) {
   const meta = CRM_PROVIDER_META[crm.provider];
   const oh = crm.opportunityHealth;
   // One CRM per organization: hide the other CRMs' connect buttons while one is active.
@@ -225,6 +287,7 @@ function CrmCard({ crm, isAdmin }: { crm: CrmStatusDTO; isAdmin: boolean }) {
             </div>
           )}
         </div>
+        {leadHealth && <LeadHealthSection leadHealth={leadHealth} isAdmin={isAdmin} />}
         {isAdmin && <CrmActions slug={meta.slug} displayName={meta.displayName} />}
       </>
     ) : crm.status === "REAUTH_REQUIRED" ? (

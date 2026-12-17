@@ -52,8 +52,30 @@ export interface CrmContactRecord {
   readonly email: string | null;
   readonly firstName: string | null;
   readonly lastName: string | null;
+  readonly lifecycleStage: string | null;
+  readonly leadStatus: string | null;
+  readonly ownerExternalId: string | null;
+  readonly externalCreatedAt: Date | null;
   readonly externalUpdatedAt: Date | null;
+  readonly dateEnteredSalesQualifiedLead: Date | null;
+  readonly dateEnteredMarketingQualifiedLead: Date | null;
+  readonly crmLastActivityAt: Date | null;
+  readonly crmLastContactedAt: Date | null;
+  readonly nextActivityAt: Date | null;
 }
+
+/** Lead fields for a CRM plug-in that does not read them (all unknown). */
+export const NO_CONTACT_LEAD_FIELDS = {
+  lifecycleStage: null,
+  leadStatus: null,
+  ownerExternalId: null,
+  externalCreatedAt: null,
+  dateEnteredSalesQualifiedLead: null,
+  dateEnteredMarketingQualifiedLead: null,
+  crmLastActivityAt: null,
+  crmLastContactedAt: null,
+  nextActivityAt: null,
+} as const satisfies Partial<CrmContactRecord>;
 
 export interface CrmCompanyRecord {
   readonly externalId: string;
@@ -76,6 +98,12 @@ export interface CrmSource {
   listDealStages(): Promise<readonly CrmStageRecord[]>;
   /** Full listing with embedded associations (reconcile pass). */
   listDeals(after?: string): Promise<CrmPage<CrmDealRecord>>;
+  /**
+   * Full listing of all contacts, including contacts not yet associated with a
+   * deal (Lead Health). Optional: a CRM plug-in without it mirrors only the
+   * contacts associated with synced deals.
+   */
+  listContacts?(after?: string): Promise<CrmPage<CrmContactRecord>>;
   /**
    * Deals modified at or after `since` (ms), oldest first. `next` is an
    * opaque offset; null at the end. `capped` = the provider's result window

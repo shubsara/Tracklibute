@@ -4,6 +4,7 @@ import { CRM_PROVIDER_META, type CrmProviderKey, isCrmProvider } from "@/domain/
 import { log } from "@/lib/log";
 import { contextFromIdentity } from "@/server/auth/resolve";
 import { getAppDb } from "@/server/db/client";
+import { runLeadHealthAfterSync } from "@/server/lead-health/lead-health.service";
 import { runOpportunityHealthAfterSync } from "@/server/opportunity-health/opportunity-health.service";
 
 import { getCrmConnector } from "./crm-connector";
@@ -24,6 +25,9 @@ export interface CrmCronSummary {
     /** Post-sync Opportunity Health outcome (after a completed sync only). */
     health?: "succeeded" | "skipped" | "failed";
     healthErrorCode?: string;
+    /** Post-sync Lead Health outcome (HubSpot only, after a completed sync). */
+    leadHealth?: "succeeded" | "skipped" | "failed";
+    leadHealthErrorCode?: string;
   }>;
 }
 
@@ -37,7 +41,8 @@ const errorCode = (err: unknown) => (err && typeof err === "object" && "code" in
  * Sync due CRM integrations of every provider (HubSpot, Pipedrive, Zoho CRM)
  * sequentially and bounded, each under an ADMIN/OWNER identity of its
  * organization (re-verified membership), inside RLS, audited as SYSTEM. A
- * completed sync is followed by an Opportunity Health run. The per-integration
+ * completed sync is followed by an Opportunity Health run (and, for HubSpot,
+ * a Lead Health run). The per-integration
  * lease prevents overlap with manual syncs or the HubSpot-only cron.
  */
 export async function runCrmCronSync(opts: { limit?: number; totalBudgetMs?: number } = {}): Promise<CrmCronSummary> {
@@ -71,6 +76,11 @@ export async function runCrmCronSync(opts: { limit?: number; totalBudgetMs?: num
         const health = await runOpportunityHealthAfterSync(auth, "cron");
         entry.health = health.status;
         if (health.status === "failed") entry.healthErrorCode = health.errorCode;
+        if (provider === "HUBSPOT") {
+          const leadHealth = await runLeadHealthAfterSync(auth, "hubspot_cron");
+          entry.leadHealth = leadHealth.status;
+          if (leadHealth.status === "failed") entry.leadHealthErrorCode = leadHealth.errorCode;
+        }
       }
       summary.results.push(entry);
     } catch (err) {

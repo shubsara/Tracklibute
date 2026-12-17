@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { CrmCompanyRecord, CrmContactRecord, CrmDealRecord, CrmOwnerRecord, CrmStageRecord } from "@/domain/crm/types";
+import { type CrmCompanyRecord, type CrmContactRecord, type CrmDealRecord, type CrmOwnerRecord, type CrmStageRecord, NO_CONTACT_LEAD_FIELDS } from "@/domain/crm/types";
 import { normalizeDomain } from "@/domain/email/activity";
 import { normalizeEmailAddress } from "@/domain/email/participants";
 import { crmAmount, crmDate, crmEndOfDay, crmId, crmText } from "@/server/crm/crm-http";
@@ -176,6 +176,7 @@ export function mapZohoContact(c: ZohoContact): CrmContactRecord {
     firstName: crmText(c.First_Name),
     lastName: crmText(c.Last_Name),
     externalUpdatedAt: zohoTime(c.Modified_Time),
+    ...NO_CONTACT_LEAD_FIELDS,
   };
 }
 

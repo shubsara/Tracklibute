@@ -186,6 +186,16 @@ describe("Pipedrive sync", () => {
     expect(pd.unexpected).toEqual([]);
   });
 
+  it("a CRM without a full contact listing never archives its contacts on a full pass", async () => {
+    const { admin, integrationId } = await setup();
+    const person = pd.addPerson("kim@buyer.io");
+    pd.addDeal({ title: "Linked", person_id: person.id });
+    await syncCrm(admin, "PIPEDRIVE", { trigger: "manual" });
+    const r = await syncCrm(admin, "PIPEDRIVE", { trigger: "manual", forceFull: true });
+    expect(r).toMatchObject({ mode: "full", outcome: "completed", contactsArchived: 0 });
+    expect((await ownerDb().crmContact.findFirstOrThrow({ where: { integrationId } })).archivedAt).toBeNull();
+  });
+
   it("incremental sync picks up only changed deals via updated_since", async () => {
     const { admin, integrationId } = await setup();
     const d = pd.addDeal({ title: "Original" }, Date.now() - 3 * day);

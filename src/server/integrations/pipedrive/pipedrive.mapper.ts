@@ -1,11 +1,12 @@
 import "server-only";
 
-import type {
-  CrmCompanyRecord,
-  CrmContactRecord,
-  CrmDealRecord,
-  CrmOwnerRecord,
-  CrmStageRecord,
+import {
+  type CrmCompanyRecord,
+  type CrmContactRecord,
+  type CrmDealRecord,
+  type CrmOwnerRecord,
+  type CrmStageRecord,
+  NO_CONTACT_LEAD_FIELDS,
 } from "@/domain/crm/types";
 import { normalizeDomain } from "@/domain/email/activity";
 import { normalizeEmailAddress } from "@/domain/email/participants";
@@ -91,6 +92,7 @@ export function mapPipedrivePerson(p: PipedrivePerson): CrmContactRecord {
     firstName: crmText(p.first_name, 100) ?? (crmText(first, 100) || null),
     lastName: crmText(p.last_name, 100) ?? (p.first_name ? null : crmText(rest.join(" "), 100)),
     externalUpdatedAt: pipedriveTime(p.update_time),
+    ...NO_CONTACT_LEAD_FIELDS,
   };
 }
 
