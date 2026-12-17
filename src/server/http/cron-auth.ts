@@ -5,16 +5,29 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getEnv } from "@/lib/env";
 import { ServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 
+const digest = (value: string) => createHmac("sha256", "cron").update(value).digest();
+
 /**
- * `Authorization: Bearer $CRON_SECRET` for the Spec 03 internal cron
- * endpoints (HubSpot sync, Opportunity Health). Constant-time comparison;
- * lengths are hidden via HMAC.
+ * Constant-time check of `Authorization: Bearer <secret>` against every
+ * configured secret (lengths are hidden via HMAC). Throws 503 when none is
+ * configured and 401 when the presented value matches none of them.
+ */
+export function verifyBearerAgainst(headers: Headers, secrets: ReadonlyArray<string | undefined>, notConfigured: string): void {
+  const configured = secrets.filter((s): s is string => typeof s === "string" && s.length > 0);
+  if (configured.length === 0) throw new ServiceUnavailableError(notConfigured);
+  const presented = (headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const a = digest(presented);
+  // Compare against every secret (no early exit) so timing doesn't reveal which matched.
+  let ok = false;
+  for (const secret of configured) ok = timingSafeEqual(a, digest(secret)) || ok;
+  if (!presented || !ok) throw new UnauthenticatedError("Invalid cron credentials");
+}
+
+/**
+ * `Authorization: Bearer $CRON_SECRET` for the internal cron endpoints
+ * (CRM sync, HubSpot sync, Opportunity Health). This is also the header a
+ * Vercel Cron Job sends when CRON_SECRET is set.
  */
 export function verifyCronBearer(headers: Headers): void {
-  const secret = getEnv().CRON_SECRET;
-  if (!secret) throw new ServiceUnavailableError("Cron endpoints are not configured (CRON_SECRET)");
-  const presented = (headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const a = createHmac("sha256", "cron").update(presented).digest();
-  const b = createHmac("sha256", "cron").update(secret).digest();
-  if (!presented || !timingSafeEqual(a, b)) throw new UnauthenticatedError("Invalid cron credentials");
+  verifyBearerAgainst(headers, [getEnv().CRON_SECRET], "Cron endpoints are not configured (CRON_SECRET)");
 }

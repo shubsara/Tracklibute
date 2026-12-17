@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { getPageIdentity } from "@/server/auth/page-session";
 
+import { SyncHealthBanner } from "./_components/sync-health-banner";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -40,6 +42,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             )}
           </nav>
         </header>
+        {identity?.organizationId && <SyncHealthBanner identity={identity} />}
         <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>
       </body>
     </html>

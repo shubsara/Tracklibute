@@ -17,3 +17,6 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse(err);
   }
 }
+
+/** Vercel Cron Jobs call with GET (same bearer check). */
+export const GET = POST;

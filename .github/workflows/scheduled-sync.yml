@@ -1,0 +1,71 @@
+# Calls the app's cron endpoints on a timer.
+#
+# Why GitHub Actions and not Vercel Cron: the Vercel Hobby plan only allows
+# cron jobs that run once a day (anything more frequent fails the deploy).
+# The cron routes also accept GET, so on Vercel Pro you can switch to
+# vercel.json crons instead and delete this file.
+#
+# Setup (repo Settings > Secrets and variables > Actions):
+#   TRACKLIBUTE_URL  e.g. https://tracklibute.vercel.app (no trailing slash)
+#   CRON_SECRET      the same value as CRON_SECRET in Vercel env
+# Until both are set, every run skips with a notice.
+#
+# GitHub may start scheduled runs a few minutes late, and pauses schedules on
+# a public repo after 60 days with no commits.
+name: Scheduled sync
+
+on:
+  schedule:
+    - cron: "*/15 * * * *" # Gmail delta sync (+ Lead Health)
+    - cron: "5,35 * * * *" # CRM sync (+ Opportunity / Lead Health)
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Which sync to run
+        type: choice
+        options: [gmail-sync, crm-sync, both]
+        default: both
+
+permissions: {}
+
+concurrency:
+  group: scheduled-sync-${{ github.event.schedule || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Call cron endpoint(s)
+        env:
+          APP_URL: ${{ secrets.TRACKLIBUTE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_JOB: ${{ inputs.job }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "::notice::TRACKLIBUTE_URL or CRON_SECRET secret not set; skipping."
+            exit 0
+          fi
+          case "${SCHEDULE:-}" in
+            "*/15 * * * *") jobs="gmail-sync" ;;
+            "5,35 * * * *") jobs="crm-sync" ;;
+            *) case "${MANUAL_JOB:-both}" in
+                 both) jobs="gmail-sync crm-sync" ;;
+                 *) jobs="$MANUAL_JOB" ;;
+               esac ;;
+          esac
+          status=0
+          for job in $jobs; do
+            echo "--- $job"
+            if ! curl -sS -X POST --fail-with-body --max-time 310 \
+                 -H "Authorization: Bearer ${CRON_SECRET}" \
+                 "${APP_URL%/}/api/internal/cron/${job}"; then
+              echo "::error::$job failed"
+              status=1
+            fi
+            echo
+          done
+          exit $status

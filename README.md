@@ -149,7 +149,7 @@ Databases: `tracklibute_dev` (development) and `tracklibute_test` (tests only).
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | for Google | OAuth client. Without them, Google features return 503 "not configured". |
 | `GOOGLE_REDIRECT_URI` | for sign-in | Must exactly match the sign-in redirect registered at Google |
 | `GMAIL_REDIRECT_URI` | for Gmail | Must exactly match the Gmail redirect registered at Google |
-| `GMAIL_SYNC_CRON_SECRET` | for cron | ≥ 32 chars (`openssl rand -hex 32`) |
+| `GMAIL_SYNC_CRON_SECRET` | | Optional older Gmail-only cron secret (≥ 32 chars). The Gmail cron also accepts `CRON_SECRET`, so one secret is enough. |
 | `GMAIL_SYNC_LOOKBACK_DAYS` | | Initial and recovery backfill window, 1–365 (default **90**) |
 | `GMAIL_QUOTA_UNITS_PER_SECOND` | | Gmail quota pacing per mailbox (default **80**; Google allows 100/s) |
 | `GMAIL_SYNC_RUN_BUDGET_SECONDS` | | Max seconds per sync run before ending as *partial* (default **210**) |
@@ -165,7 +165,7 @@ Databases: `tracklibute_dev` (development) and `tracklibute_test` (tests only).
 | `ZOHO_ACCOUNTS_URL` | | Accounts server that shows the consent page (default `https://accounts.zoho.com`; e.g. `https://accounts.zoho.in` for India). The user's own data centre is taken from the callback. |
 | `ZOHO_REQUESTS_PER_SECOND` | | Client-side pacing (default **5**) |
 | `CRM_SYNC_RUN_BUDGET_SECONDS` | | Max seconds per Pipedrive / Zoho sync run before ending as *partial* (default **240**) |
-| `CRON_SECRET` | for cron | ≥ 32 chars. Bearer secret for `/api/internal/cron/crm-sync`, `/api/internal/cron/hubspot-sync` and `/api/internal/cron/opportunity-health` |
+| `CRON_SECRET` | for cron | ≥ 32 chars (`openssl rand -hex 32`). Bearer secret for every `/api/internal/cron/*` route. See [Scheduled sync](#scheduled-sync). |
 | `DEV_AUTH_ENABLED` | | `true` enables dev login. Always refused when `NODE_ENV=production`. |
 
 Tests read `.env.test`: the same keys, pointing at `tracklibute_test`. Create it with
@@ -211,8 +211,42 @@ pnpm dev                                   # http://localhost:3000
 Run the cron locally:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $GMAIL_SYNC_CRON_SECRET" localhost:3000/api/internal/cron/gmail-sync
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/internal/cron/gmail-sync
 ```
+
+### Scheduled sync
+
+Nothing syncs on its own until a scheduler calls the cron routes. Every
+`/api/internal/cron/*` route takes `Authorization: Bearer $CRON_SECRET` and
+answers both `POST` and `GET`.
+
+| Route | Schedule | Also runs |
+| --- | --- | --- |
+| `gmail-sync` | every 15 min | Lead Health for each mailbox that finished a sync |
+| `crm-sync` | every 30 min (HubSpot, Pipedrive, Zoho CRM) | Opportunity Health and Lead Health after each completed sync |
+
+**Scheduler.** The Vercel Hobby plan only allows cron jobs that run once a
+day (a more frequent `vercel.json` cron fails the deploy), so the schedule
+lives in `.github/workflows/scheduled-sync.yml` (free on a public repo). To
+turn it on:
+
+1. Generate a secret: `openssl rand -hex 32`.
+2. Add it as `CRON_SECRET` in the Vercel project's environment variables and redeploy.
+3. In GitHub, Settings > Secrets and variables > Actions, add `CRON_SECRET`
+   (same value) and `TRACKLIBUTE_URL` (for example `https://tracklibute.vercel.app`).
+4. Run the workflow once from the Actions tab (*Run workflow*) to check it.
+
+Until both secrets are set, each run skips with a notice. GitHub can start
+scheduled runs a few minutes late, and pauses schedules on a public repo after
+60 days with no commits. On Vercel Pro, a `vercel.json` with the same two
+crons works instead (Vercel sends the bearer header and calls with `GET`).
+
+**Sync health banner.** Every signed-in page shows a banner when one of the
+viewer's integrations needs attention: a token that needs a reconnect, a sync
+in error, or a connected integration whose last completed sync is older than
+2 hours. Members see org-wide CRMs and their own mailbox; only admins get the
+fix link for a CRM. The banner reads `Integration` fields
+(`status`, `lastSyncedAt`), so it needs no migration.
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
