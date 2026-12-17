@@ -349,7 +349,7 @@ Google's limits (Usage limits page, updated 2026-09-10):
   user-level: `isUserLevel` must be false or unset) with exactly these scopes
   and the redirect URL `…/api/integrations/hubspot/callback`. HubSpot
   documents that user-level apps can't use several APIs the sync needs (owners,
-  association batch reads, v3 objects/search), so Tracklibute refuses tokens
+  association batch reads, objects/search), so Tracklibute refuses tokens
   whose introspection reports `isUserLevel: true`.
 - **OAuth endpoints (date-versioned 2026-03):** `POST /oauth/2026-03/token`
   handles both the code exchange and refresh. `POST
@@ -379,7 +379,7 @@ Google's limits (Usage limits page, updated 2026-09-10):
     *complete* pass are archived.
   - Between full passes, an **incremental** search on
     `hs_lastmodifieddate ≥ watermark` runs, oldest first. Associations come from
-    v4 batch reads. At HubSpot's 10,000-result search window, the query
+    2026-09 association batch reads. At HubSpot's 10,000-result search window, the query
     re-anchors at the newest timestamp seen.
   - Only contacts and companies associated with a synced deal are fetched.
 - **Limits:**
@@ -619,7 +619,7 @@ PostgreSQL. Create a `tracklibute_app` role without `BYPASSRLS` before running
   `hs_lastmodifieddate` are picked up by the daily full reconcile, up to 24 h later.
 - **HubSpot list associations** are taken as embedded in the deals list. A deal
   with more associations than HubSpot embeds per record may be incomplete
-  until an incremental update fetches them via v4.
+  until an incremental update fetches them via the associations batch read.
 - **HubSpot verification so far — developer test portal only.** On a
   HubSpot *developer test portal* (portal `247756835`, one deal), the
   following was checked manually end to end:
@@ -639,10 +639,12 @@ PostgreSQL. Create a `tracklibute_app` role without `BYPASSRLS` before running
   - user-level app refusal, and reauth after uninstall or revocation
   - long-running token refresh
   - email-activity matching between a real Gmail mailbox and HubSpot contacts
-- **Other CRM reads still use v3/v4 paths** (`/crm/v3/objects/*`,
-  `/crm/v3/owners`, `/crm/v4/associations/*`). They are documented and
-  supported for account-level apps, but HubSpot now lists them under its
-  *legacy* API family.
+- **All HubSpot CRM reads use the date-versioned 2026-09 API**
+  (`/crm/objects/2026-09/*`, `/crm/owners/2026-09`,
+  `/crm/associations/2026-09/*`, `/crm/pipelines/2026-09/deals`). The legacy
+  v3/v4 paths (unsupported from March and September 2027) are refused by the
+  allow-list. The 2026-09 object reads were checked against HubSpot's
+  reference docs and the in-process fake, not yet against a live portal.
 - **Clearing an owner mapping** lets sync re-create an AUTO mapping if the
   emails still match.
 - **The opportunity detector counts only connected mailboxes.** That is why

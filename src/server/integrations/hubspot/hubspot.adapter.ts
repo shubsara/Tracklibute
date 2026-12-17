@@ -118,7 +118,7 @@ export class HubSpotCrmSource implements CrmSource {
 
   listOwners(after?: string) {
     return translate(async () => {
-      const res = parse(hubspotOwnersSchema, await this.client.get("owners.list", "/crm/v3/owners", { limit: "100", after }), "owners.list");
+      const res = parse(hubspotOwnersSchema, await this.client.get("owners.list", "/crm/owners/2026-09", { limit: "100", after }), "owners.list");
       return { items: res.results.map(mapOwner), next: res.paging?.next?.after ?? null };
     });
   }
@@ -133,7 +133,7 @@ export class HubSpotCrmSource implements CrmSource {
     return translate(async () => {
       const res = parse(
         hubspotListSchema,
-        await this.client.get("deals.list", "/crm/v3/objects/deals", {
+        await this.client.get("deals.list", "/crm/objects/2026-09/deals", {
           limit: String(LIST_PAGE_SIZE),
           after,
           archived: "false",
@@ -151,7 +151,7 @@ export class HubSpotCrmSource implements CrmSource {
       const offset = Number(after ?? "0");
       const res = parse(
         hubspotSearchSchema,
-        await this.client.query("deals.search", "/crm/v3/objects/deals/search", {
+        await this.client.query("deals.search", "/crm/objects/2026-09/deals/search", {
           filterGroups: [{ filters: [{ propertyName: "hs_lastmodifieddate", operator: "GTE", value: String(since) }] }],
           sorts: [{ propertyName: "hs_lastmodifieddate", direction: "ASCENDING" }],
           properties: [...DEAL_PROPERTIES],
@@ -177,7 +177,7 @@ export class HubSpotCrmSource implements CrmSource {
       for (const ids of chunks(dealIds, BATCH_SIZE)) {
         const res = parse(
           hubspotAssociationsSchema,
-          await this.client.query("associations.batchRead", `/crm/v4/associations/deals/${to}/batch/read`, {
+          await this.client.query("associations.batchRead", `/crm/associations/2026-09/deals/${to}/batch/read`, {
             inputs: ids.map((id) => ({ id })),
           }),
           "associations.batchRead",
@@ -208,7 +208,7 @@ export class HubSpotCrmSource implements CrmSource {
       for (const chunk of chunks([...new Set(ids)], BATCH_SIZE)) {
         const res = parse(
           hubspotBatchReadSchema,
-          await this.client.query(`${object}.batchRead`, `/crm/v3/objects/${object}/batch/read`, {
+          await this.client.query(`${object}.batchRead`, `/crm/objects/2026-09/${object}/batch/read`, {
             inputs: chunk.map((id) => ({ id })),
             properties: [...properties],
           }),
