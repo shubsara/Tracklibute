@@ -241,6 +241,16 @@ scheduled runs a few minutes late, and pauses schedules on a public repo after
 60 days with no commits. On Vercel Pro, a `vercel.json` with the same two
 crons works instead (Vercel sends the bearer header and calls with `GET`).
 
+**Outside schedulers (cron-job.org and similar).** GitHub may drop scheduled
+runs under load. A free outside scheduler can call the same routes with the
+bearer header. Many of them stop waiting after about 30 seconds (cron-job.org
+does, and counts that as a failed run), while a Gmail backfill call can take
+minutes. Add `?background=1` to the URL: the route checks the secret, answers
+`202` at once and runs the sync after the response, within the route's
+300-second limit. Overlapping calls (for example the GitHub workflow and an
+outside scheduler) are safe: each integration's sync takes a lease, and a
+call that finds it taken skips that integration.
+
 **Sync health banner.** Every signed-in page shows a banner when one of the
 viewer's integrations needs attention: a token that needs a reconnect, a sync
 in error, or a connected integration whose last completed sync is older than
