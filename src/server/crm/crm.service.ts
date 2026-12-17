@@ -7,6 +7,7 @@ import { domainMatches, isPublicEmailDomain } from "@/domain/email/activity";
 import type { HealthState } from "@/domain/opportunity-health/detector";
 import type { OpportunityHealthEvidence } from "@/domain/opportunity-health/evidence";
 import { NotFoundError, ValidationError } from "@/lib/errors";
+import { CRM_PROVIDERS } from "@/domain/crm/providers";
 import { withOrgScope } from "@/server/db/org-scope";
 import { partitionDealRecommendations } from "@/domain/recommendations/display";
 import { myDealIds } from "@/server/recommendations/recommendations.service";
@@ -55,7 +56,22 @@ const STATES = ["HEALTHY", "NEEDS_ATTENTION", "AT_RISK"] as const;
 const RANK: Record<HealthState, number> = { AT_RISK: 0, NEEDS_ATTENTION: 1, HEALTHY: 2 };
 const personName = (p: { firstName: string | null; lastName: string | null }) => [p.firstName, p.lastName].filter(Boolean).join(" ") || null;
 
+/**
+ * The organization's CRM integration: the active one (HubSpot, Pipedrive or
+ * Zoho CRM; at most one), else the HubSpot row in any state, as before.
+ */
 async function hubspotIntegrationId(tx: Parameters<Parameters<typeof withOrgScope>[1]>[0], auth: AuthContext) {
+  const active = await tx.integration.findFirst({
+    where: {
+      organizationId: auth.organizationId,
+      ownerUserId: null,
+      provider: { in: [...CRM_PROVIDERS] },
+      status: { in: ["CONNECTED", "REAUTH_REQUIRED", "ERROR"] },
+    },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (active) return active.id;
   const row = await tx.integration.findFirst({
     where: { organizationId: auth.organizationId, provider: "HUBSPOT", ownerUserId: null },
     select: { id: true },

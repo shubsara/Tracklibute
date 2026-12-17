@@ -15,7 +15,7 @@ import { clearCookie, readCookie, serializeCookie } from "./cookies";
  * organization that started the flow. (HubSpot is plain OAuth 2.0: nonce and
  * codeVerifier are empty there.)
  */
-export type OAuthPurpose = "login" | "gmail" | "hubspot";
+export type OAuthPurpose = "login" | "gmail" | "hubspot" | "pipedrive" | "zoho_crm";
 
 export interface OAuthTransaction {
   purpose: OAuthPurpose;

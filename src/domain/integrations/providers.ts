@@ -2,7 +2,7 @@
  * Integration providers supported in the MVP. Adding one means adding an
  * entry here, a Prisma enum value, and an adapter — never a domain-model change.
  */
-export const INTEGRATION_PROVIDERS = ["GMAIL", "HUBSPOT", "GOOGLE_CALENDAR"] as const;
+export const INTEGRATION_PROVIDERS = ["GMAIL", "HUBSPOT", "GOOGLE_CALENDAR", "PIPEDRIVE", "ZOHO_CRM"] as const;
 export type IntegrationProviderKey = (typeof INTEGRATION_PROVIDERS)[number];
 
 /** What a provider can do. Actions declare which capability they need. */
@@ -29,4 +29,6 @@ export const INTEGRATION_PROVIDER_INFO: Record<IntegrationProviderKey, Integrati
     displayName: "Google Calendar",
     capabilities: ["calendar.read", "calendar.write"],
   },
+  PIPEDRIVE: { key: "PIPEDRIVE", displayName: "Pipedrive", capabilities: ["crm.read"] },
+  ZOHO_CRM: { key: "ZOHO_CRM", displayName: "Zoho CRM", capabilities: ["crm.read"] },
 };

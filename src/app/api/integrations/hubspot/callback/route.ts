@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import { log } from "@/lib/log";
 import { clearOAuthTransactionCookie, readOAuthTransaction } from "@/server/auth/oauth-state";
 import { getAuthContext } from "@/server/auth/resolve";
+import { crmConnectOutcome } from "@/server/crm/crm-routes";
 import { redirect } from "@/server/http/route";
 import { completeHubSpotConnect } from "@/server/integrations/hubspot/hubspot-connection.service";
 import { syncHubSpot } from "@/server/integrations/hubspot/hubspot-sync.service";
@@ -63,14 +64,6 @@ export async function GET(request: Request): Promise<Response> {
   } catch (err) {
     const reason = err instanceof AppError ? err.code : err instanceof CrmError ? err.kind : "error";
     log.warn("hubspot.connect_failed", { organizationId: auth.organizationId, reason, errorName: err instanceof Error ? err.name : typeof err });
-    const outcome =
-      err instanceof AppError && err.code === "validation_failed"
-        ? "permissions"
-        : err instanceof AppError && err.code === "policy_violation"
-          ? "app_config"
-          : err instanceof AppError && err.code === "service_unavailable"
-            ? "not_configured"
-            : "connect_failed";
-    return redirect(`${SETTINGS}?hubspot=${outcome}`, 303, [clearTx]);
+    return redirect(`${SETTINGS}?hubspot=${crmConnectOutcome(err)}`, 303, [clearTx]);
   }
 }

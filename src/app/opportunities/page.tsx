@@ -14,7 +14,7 @@ const FILTERS = [
   { label: "Mine", q: "mine=true" },
 ];
 
-/** Open HubSpot deals with their deterministic Opportunity Health. */
+/** Open CRM deals with their deterministic Opportunity Health. */
 export default async function OpportunitiesPage({ searchParams }: { searchParams: Promise<{ state?: string; mine?: string }> }) {
   const auth = await requirePageAuth();
   const { state, mine } = await searchParams;
@@ -30,7 +30,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
         ))}
       </nav>
       {deals.length === 0 ? (
-        <p className="text-sm text-neutral-500">No open deals. Connect HubSpot in Integrations, then sync.</p>
+        <p className="text-sm text-neutral-500">No open deals. Connect your CRM (HubSpot, Pipedrive or Zoho CRM) in Integrations, then sync.</p>
       ) : (
         <ul className="divide-y text-sm">
           {deals.map((d) => (

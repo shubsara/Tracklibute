@@ -65,7 +65,11 @@ const id = (v: string | null | undefined) => (v && /^[A-Za-z0-9_-]{1,64}$/.test(
 
 export function mapDeal(o: HubSpotObject): CrmDealRecord {
   const p = o.properties;
-  const assoc = o.associations;
+  // Embedded associations count only when HubSpot used the keys we know
+  // (`contacts` / `companies`). If the object carries neither, leave both
+  // unknown (null) so sync falls back to the associations batch read instead
+  // of silently storing "no contacts / no companies".
+  const assoc = o.associations && (o.associations.contacts !== undefined || o.associations.companies !== undefined) ? o.associations : undefined;
   return {
     externalId: o.id,
     name: text(p.dealname) ?? "Untitled deal",
