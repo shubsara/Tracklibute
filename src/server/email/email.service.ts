@@ -43,6 +43,8 @@ export interface MessageDTO {
   receivedAt: string;
   bodyText: string | null;
   bodyTruncated: boolean;
+  /** True when the body was removed under the email retention limit. */
+  bodyExpired: boolean;
 }
 
 export interface ThreadDetailDTO extends ThreadSummaryDTO {
@@ -154,6 +156,7 @@ async function loadThread(auth: AuthContext, threadId: string) {
           receivedAt: true,
           bodyText: true,
           bodyTruncated: true,
+          bodyPurgedAt: true,
           recipients: { select: { kind: true, email: true, name: true } },
         },
       }),
@@ -181,6 +184,7 @@ function toMessageDTO(m: Awaited<ReturnType<typeof loadThread>>["messages"][numb
     receivedAt: m.receivedAt.toISOString(),
     bodyText: m.bodyText,
     bodyTruncated: m.bodyTruncated,
+    bodyExpired: m.bodyPurgedAt !== null,
   };
 }
 

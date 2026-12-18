@@ -31,6 +31,10 @@ const envSchema = z.object({
   GMAIL_QUOTA_UNITS_PER_SECOND: z.coerce.number().int().min(1).max(1_000_000).default(80),
   // Wall-clock budget for one sync run; large backfills continue on the next run.
   GMAIL_SYNC_RUN_BUDGET_SECONDS: z.coerce.number().int().min(10).max(3600).default(210),
+  // Days to keep the plain-text body of a synced email, by its received date.
+  // Older bodies are cleared (metadata and the short preview stay). The
+  // privacy policy promises this limit, so change both together.
+  EMAIL_BODY_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
 
   // HubSpot (read-only CRM connection; org-wide, connected by an ADMIN).
   HUBSPOT_CLIENT_ID: optionalNonEmpty,

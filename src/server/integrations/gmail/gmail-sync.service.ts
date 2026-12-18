@@ -31,6 +31,7 @@ import {
   rebuildEmailActivityIfStale,
   writeEmailActivities,
 } from "@/server/email/email-activity.service";
+import { emailBodyCutoff } from "@/server/email/email-retention.service";
 
 import { type Clock, realClock } from "./gmail.client";
 import { createGmailMailboxSource } from "./gmail.adapter";
@@ -119,6 +120,8 @@ interface SyncCtx {
   deadlineAt: number;
   fetchesRemaining: number;
   activityRules: MailboxActivityRules;
+  /** Messages received before this are stored without their body (retention). */
+  bodyCutoff: Date;
   counters: { upserted: number; deleted: number; skipped: number; alreadySynced: number; threads: Set<string> };
 }
 
@@ -255,8 +258,10 @@ async function persistBatch(ctx: SyncCtx, messages: NormalizedEmailMessage[]): P
           fromName: m.from?.name ?? null,
           subject: m.subject,
           snippet: m.snippet,
-          bodyText: m.bodyText,
-          bodyTruncated: m.bodyTruncated,
+          // Older than the retention window: keep metadata, never store the body.
+          ...(m.receivedAt < ctx.bodyCutoff
+            ? { bodyText: null, bodyTruncated: false, bodyPurgedAt: new Date() }
+            : { bodyText: m.bodyText, bodyTruncated: m.bodyTruncated }),
           sentAt: m.sentAt,
           receivedAt: m.receivedAt,
           direction: directionOf.get(m.id)!,
@@ -551,6 +556,7 @@ export async function syncGmailMailbox(auth: AuthContext, opts: GmailSyncOptions
     clock,
     deadlineAt: opts.deadlineAt ?? started + env.GMAIL_SYNC_RUN_BUDGET_SECONDS * 1000,
     fetchesRemaining: opts.maxMessageFetches ?? Number.POSITIVE_INFINITY,
+    bodyCutoff: emailBodyCutoff(opts.now),
     counters: { upserted: 0, deleted: 0, skipped: 0, alreadySynced: 0, threads: new Set() },
   };
   let syncType: SyncType = cursorBefore ? "incremental" : "initial";

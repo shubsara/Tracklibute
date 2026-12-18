@@ -44,7 +44,11 @@ export default async function ThreadPage({ params }: { params: Promise<{ threadI
             </span>
           </div>
           {/* Rendered as plain text (React escapes it): untrusted content is never interpreted. */}
-          <pre className="whitespace-pre-wrap font-sans">{m.bodyText ?? "(no text body)"}</pre>
+          {m.bodyExpired ? (
+            <p className="text-neutral-500">Email text removed after the retention period. Open it in Gmail to read it.</p>
+          ) : (
+            <pre className="whitespace-pre-wrap font-sans">{m.bodyText ?? "(no text body)"}</pre>
+          )}
           {m.bodyTruncated && <p className="text-xs text-neutral-500">Body truncated.</p>}
         </article>
       ))}
