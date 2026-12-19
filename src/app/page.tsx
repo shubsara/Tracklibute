@@ -2,10 +2,11 @@ import Link from "next/link";
 
 import { hasRole } from "@/domain/auth/auth-context";
 import { formatMoney, greetingFor, KIND_LABEL, isValidTimeZone, parseTodayFilter, type TodayFilter, type TodayItem } from "@/domain/today/today";
-import { requirePageAuth } from "@/server/auth/page-session";
+import { getPageIdentity, requirePageAuth } from "@/server/auth/page-session";
 import { getMe } from "@/server/me/me.service";
 import { getToday } from "@/server/today/today.service";
 
+import { Landing } from "./_legal/landing";
 import { TONE_BOX, TONE_EDGE, ToneChip } from "./_today/chip";
 
 export const dynamic = "force-dynamic";
@@ -123,8 +124,9 @@ function Detail({ item, canAct, returnTo, timeZone }: { item: TodayItem; canAct:
   );
 }
 
-/** Today: the follow-ups that need someone today, riskiest first. */
+/** Today: the follow-ups that need someone today, riskiest first. Signed-out visitors see the public home page. */
 export default async function TodayPage({ searchParams }: { searchParams: Promise<Search> }) {
+  if (!(await getPageIdentity())) return <Landing />;
   const auth = await requirePageAuth();
   const sp = await searchParams;
   const filter = parseTodayFilter(sp.filter);

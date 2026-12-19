@@ -89,6 +89,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                     Sign out
                   </button>
                 </form>
+                <p className="mt-3 flex gap-3">
+                  <Link href="/privacy" className="hover:text-white hover:underline">
+                    Privacy
+                  </Link>
+                  <Link href="/terms" className="hover:text-white hover:underline">
+                    Terms
+                  </Link>
+                </p>
               </div>
             </aside>
             <div className="min-w-0 flex-1">
@@ -117,6 +125,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               </div>
             </header>
             <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>
+            <footer className="mx-auto flex max-w-3xl gap-4 px-4 pb-8 text-xs text-muted">
+              <Link href="/privacy" className="hover:underline">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="hover:underline">
+                Terms of Service
+              </Link>
+            </footer>
           </>
         )}
       </body>
