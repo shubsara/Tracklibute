@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/env";
 import { log } from "@/lib/log";
 import { contextFromIdentity } from "@/server/auth/resolve";
 import { getAppDb } from "@/server/db/client";
+import { purgeExpiredEmailBodies } from "@/server/email/email-retention.service";
 import { verifyBearerAgainst } from "@/server/http/cron-auth";
 import { runLeadHealthAfterSync } from "@/server/lead-health/lead-health.service";
 
@@ -21,6 +22,8 @@ export function verifyCronSecret(headers: Headers): void {
 
 export interface CronRunSummary {
   candidates: number;
+  /** Email bodies cleared by the retention purge in this run. */
+  bodiesPurged: number;
   succeeded: number;
   partial: number;
   failed: number;
@@ -52,7 +55,16 @@ export async function runGmailCronSync(opts: { limit?: number; totalBudgetMs?: n
   const candidates = await getAppDb().$queryRaw<{ integration_id: string; organization_id: string; owner_user_id: string }[]>`
     SELECT integration_id::text, organization_id::text, owner_user_id::text FROM gmail_sync_candidates(${limit}::int)`;
 
-  const summary: CronRunSummary = { candidates: candidates.length, succeeded: 0, partial: 0, failed: 0, skipped: 0, results: [] };
+  // Retention runs first and on its own: a failed purge must not stop syncs,
+  // and a slow sync must not starve the purge.
+  let bodiesPurged = 0;
+  try {
+    bodiesPurged = await purgeExpiredEmailBodies();
+  } catch (err) {
+    log.warn("email.body_purge_failed", { errorName: err instanceof Error ? err.name : typeof err });
+  }
+
+  const summary: CronRunSummary = { candidates: candidates.length, bodiesPurged, succeeded: 0, partial: 0, failed: 0, skipped: 0, results: [] };
   for (const c of candidates) {
     if (deadline - Date.now() < MIN_PER_MAILBOX_MS) {
       summary.skipped++;
@@ -80,6 +92,7 @@ export async function runGmailCronSync(opts: { limit?: number; totalBudgetMs?: n
   }
   log.info("gmail.cron_run", {
     candidates: summary.candidates,
+    bodiesPurged: summary.bodiesPurged,
     succeeded: summary.succeeded,
     partial: summary.partial,
     failed: summary.failed,

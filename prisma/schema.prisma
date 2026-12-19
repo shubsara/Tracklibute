@@ -474,6 +474,9 @@ model EmailMessage {
   // Normalized plain text, capped (see EMAIL_BODY_MAX_CHARS). Untrusted content.
   bodyText          String?        @map("body_text")
   bodyTruncated     Boolean        @default(false) @map("body_truncated")
+  // Set when the body was cleared (or never stored) because the message is
+  // older than EMAIL_BODY_RETENTION_DAYS.
+  bodyPurgedAt      DateTime?      @map("body_purged_at") @db.Timestamptz(3)
   sentAt            DateTime?      @map("sent_at") @db.Timestamptz(3)
   receivedAt        DateTime       @map("received_at") @db.Timestamptz(3)
   direction         EmailDirection
@@ -492,6 +495,7 @@ model EmailMessage {
   @@unique([organizationId, mailboxUserId, id])
   @@index([threadId, receivedAt])
   @@index([organizationId, mailboxUserId, receivedAt])
+  @@index([receivedAt])
   @@map("email_messages")
 }
 
