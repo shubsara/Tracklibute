@@ -39,6 +39,8 @@ import {
 import { markGmailReauthRequired } from "./gmail-reauth";
 
 /** Test-only base URL override (fake Gmail server); ignored outside NODE_ENV=test. */
+export { translate as translateGmailErrors };
+
 export function gmailApiBaseUrl(): string {
   const env = getEnv();
   return env.NODE_ENV === "test" && env.GMAIL_API_BASE_URL ? env.GMAIL_API_BASE_URL : GMAIL_API_BASE_URL;
@@ -215,6 +217,20 @@ export function createGmailMailboxSource(
   return new GmailMailboxSource(client);
 }
 
+/**
+ * A user-driven Gmail client for one integration (e.g. saving a draft). Token
+ * refresh and reauth flagging work as in sync; quota pacing is not needed for
+ * a single call.
+ */
+export function createGmailUserClient(auth: AuthContext, integrationId: string, opts: { fetchImpl?: typeof fetch } = {}): GmailClient {
+  const tokens = new GmailTokenProvider(auth, integrationId, "USER");
+  return new GmailClient({
+    baseUrl: gmailApiBaseUrl(),
+    getAccessToken: (force) => tokens.getAccessToken(force),
+    fetchImpl: opts.fetchImpl,
+  });
+}
+
 /** IntegrationAdapter implementation for Gmail (the Foundation's adapter contract). */
 export class GmailIntegrationAdapter implements IntegrationAdapter {
   readonly provider = "GMAIL" as const;
@@ -223,8 +239,8 @@ export class GmailIntegrationAdapter implements IntegrationAdapter {
 
   constructor(private readonly opts: { fetchImpl?: typeof fetch } = {}) {}
 
-  async beginAuthorization(input: { redirectUri: string; loginHint?: string }): Promise<AuthorizationStart> {
-    const start = await beginGmailAuthorization(input.loginHint);
+  async beginAuthorization(input: { redirectUri: string; loginHint?: string; withDrafts?: boolean }): Promise<AuthorizationStart> {
+    const start = await beginGmailAuthorization(input.loginHint, { withDrafts: input.withDrafts });
     return { redirectUrl: start.url.toString(), state: start.state, nonce: start.nonce, codeVerifier: start.codeVerifier };
   }
 
@@ -234,6 +250,7 @@ export class GmailIntegrationAdapter implements IntegrationAdapter {
     state: string;
     nonce: string;
     codeVerifier: string;
+    requireCompose?: boolean;
   }): Promise<ConnectionResult> {
     const { credentials, scopes } = await exchangeGmailCode(input);
     // The connected mailbox is whatever Gmail says it is — not the sign-in email.

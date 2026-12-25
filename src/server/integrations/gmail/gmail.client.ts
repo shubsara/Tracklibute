@@ -32,7 +32,13 @@ import type {
  */
 export const GMAIL_API_BASE_URL = "https://gmail.googleapis.com/gmail/v1";
 
-export type GmailEndpoint = "getProfile" | "messages.list" | "messages.get" | "threads.get" | "history.list";
+export type GmailEndpoint =
+  | "getProfile"
+  | "messages.list"
+  | "messages.get"
+  | "threads.get"
+  | "history.list"
+  | "drafts.create";
 
 /** Units per call (Google "Usage limits" page, updated 2026-09-10). */
 export const QUOTA_COST: Record<GmailEndpoint, number> = {
@@ -41,6 +47,7 @@ export const QUOTA_COST: Record<GmailEndpoint, number> = {
   "messages.get": 20,
   "threads.get": 40,
   "history.list": 2,
+  "drafts.create": 10,
 };
 
 export type GmailErrorKind =
@@ -159,12 +166,34 @@ export class GmailClient {
     );
   }
 
+  /**
+   * Create a draft (users.drafts.create). `raw` is a base64url RFC 2822
+   * message. With `threadId` the draft joins that conversation. This is the
+   * only write Tracklibute makes to Gmail; nothing here can send.
+   * Not retried on 5xx or network errors: the draft may already exist, and a
+   * duplicate is worse than asking the rep to try again.
+   */
+  createDraft(input: { raw: string; threadId?: string }): Promise<{ id: string; message?: { id?: string; threadId?: string } }> {
+    return this.get(
+      "drafts.create",
+      "/users/me/drafts",
+      { fields: "id,message(id,threadId)" },
+      {
+        method: "POST",
+        body: { message: { raw: input.raw, ...(input.threadId ? { threadId: input.threadId } : {}) } },
+        retryTransient: false,
+      },
+    );
+  }
+
   private async get<T>(
     endpoint: GmailEndpoint,
     path: string,
     params: Record<string, string | string[] | undefined>,
-    opts: { notFoundKind?: GmailErrorKind } = {},
+    opts: { notFoundKind?: GmailErrorKind; method?: "GET" | "POST"; body?: unknown; retryTransient?: boolean } = {},
   ): Promise<T> {
+    const method = opts.method ?? "GET";
+    const maxTransientRetries = opts.retryTransient === false ? 0 : this.maxTransientRetries;
     const url = new URL(this.baseUrl + path);
     for (const [k, v] of Object.entries(params)) {
       if (v === undefined) continue;
@@ -179,9 +208,18 @@ export class GmailClient {
       let res: Response;
       try {
         const token = await this.opts.getAccessToken(false);
-        res = await this.fetchImpl(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+        res = await this.fetchImpl(
+          url,
+          method === "GET"
+            ? { headers: { authorization: `Bearer ${token}`, accept: "application/json" } }
+            : {
+                method,
+                headers: { authorization: `Bearer ${token}`, accept: "application/json", "content-type": "application/json" },
+                body: JSON.stringify(opts.body ?? {}),
+              },
+        );
       } catch (err) {
-        if (err instanceof GmailApiError || transientAttempts >= this.maxTransientRetries || !isNetworkError(err)) throw err;
+        if (err instanceof GmailApiError || transientAttempts >= maxTransientRetries || !isNetworkError(err)) throw err;
         await this.clock.sleep(transientBackoffMs(transientAttempts++));
         continue;
       }
@@ -221,7 +259,7 @@ export class GmailClient {
         continue;
       }
       if (res.status >= 500) {
-        if (transientAttempts >= this.maxTransientRetries) throw new GmailApiError("transient", res.status, reason, endpoint);
+        if (transientAttempts >= maxTransientRetries) throw new GmailApiError("transient", res.status, reason, endpoint);
         await this.clock.sleep(retryAfterMs(res) ?? transientBackoffMs(transientAttempts++));
         continue;
       }

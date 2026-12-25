@@ -67,7 +67,13 @@ const envSchema = z.object({
   // Bearer secret for the Spec 03 internal cron endpoints (HubSpot sync, Opportunity Health).
   CRON_SECRET: optionalNonEmpty.pipe(z.string().min(32).optional()),
 
+  // AI follow-up drafts. Draft writing is off until ANTHROPIC_API_KEY is set.
+  // The AI wrapper (src/server/ai) is provider-neutral; Anthropic is the only provider for now.
+  ANTHROPIC_API_KEY: optionalNonEmpty,
+  ANTHROPIC_MODEL: optionalNonEmpty,
+
   // Test-only endpoint overrides (ignored unless NODE_ENV=test).
+  ANTHROPIC_TEST_BASE_URL: optionalNonEmpty,
   GOOGLE_ISSUER: optionalNonEmpty,
   GMAIL_API_BASE_URL: optionalNonEmpty,
   HUBSPOT_API_BASE_URL: optionalNonEmpty,

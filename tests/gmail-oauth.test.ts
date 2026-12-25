@@ -186,3 +186,37 @@ describe("Gmail disconnect and revoked authorization", () => {
     expect((await ownerDb().integration.findUniqueOrThrow({ where: { id: row.id } })).syncCursor).toBeNull();
   });
 });
+
+describe("Gmail connect — draft permission (asked on first Draft follow-up)", () => {
+  const COMPOSE = "https://www.googleapis.com/auth/gmail.compose";
+
+  async function connectForDrafts(auth: AuthContext, mailbox: string, returnTo: string, grantedScope?: string) {
+    const start = await gmailConnect(req(`/api/integrations/gmail/connect?drafts=1&returnTo=${encodeURIComponent(returnTo)}`, auth));
+    const cb = google.authorize(start.headers.get("location")!, { sub: `g-${mailbox}`, email: mailbox, grantedScope });
+    return { start, done: await gmailCallback(req(cb, auth, { cookie: cookieFrom(start, "tl_oauth_gmail")! })) };
+  }
+
+  it("asks for compose alongside read-only, stores it, and returns to the Today item", async () => {
+    const o = await createOrgFixture("gmdraft");
+    const { start, done } = await connectForDrafts(o.members.MEMBER, mailboxOf(o), "/?id=abc");
+    const scope = new URL(start.headers.get("location")!).searchParams.get("scope")!;
+    expect(scope.split(" ")).toEqual(expect.arrayContaining([GMAIL_READONLY, COMPOSE]));
+    expect(scope).not.toMatch(/gmail\.(send|modify|insert)|mail\.google\.com/);
+    expect(done.headers.get("location")).toBe("/?id=abc&drafts=enabled");
+    const row = await ownerDb().integration.findFirstOrThrow({ where: { organizationId: o.organizationId, provider: "GMAIL" } });
+    expect(row.scopes).toContain(COMPOSE);
+  });
+
+  it("refuses a draft consent that did not grant compose, and ignores off-site return paths", async () => {
+    const o = await createOrgFixture("gmdraftno");
+    const { done } = await connectForDrafts(o.members.MEMBER, mailboxOf(o), "//evil.example/x", `openid email ${GMAIL_READONLY}`);
+    expect(done.headers.get("location")).toBe("/?drafts=connect_failed");
+    expect(await ownerDb().integration.count({ where: { organizationId: o.organizationId, provider: "GMAIL" } })).toBe(0);
+  });
+
+  it("still refuses send and full-mailbox scopes", async () => {
+    const o = await createOrgFixture("gmsend");
+    const res = await connect(o.members.MEMBER, mailboxOf(o), { grantedScope: `openid email ${GMAIL_READONLY} https://www.googleapis.com/auth/gmail.send` });
+    expect(res.headers.get("location")).toBe("/settings/integrations?gmail=connect_failed");
+  });
+});

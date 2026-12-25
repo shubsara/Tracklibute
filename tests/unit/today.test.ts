@@ -34,6 +34,7 @@ const item = (o: Partial<TodayItem>): TodayItem => ({
   crmHref: null,
   crmName: null,
   lastDetectedAt: null,
+  draftSavedAt: null,
   ...o,
 });
 

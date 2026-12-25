@@ -1,6 +1,7 @@
 import { after } from "next/server";
 
 import { log } from "@/lib/log";
+import { safeReturnTo } from "@/lib/safe-return-to";
 import { MailboxError } from "@/domain/email/types";
 import { AppError } from "@/lib/errors";
 import { classifyOAuthError } from "@/server/auth/google-oidc";
@@ -16,6 +17,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const SETTINGS = "/settings/integrations";
+
+/** Where to send the browser after the callback, with a `gmail=` or `drafts=` outcome. */
+function outcomeUrl(transaction: { withDrafts?: boolean; returnTo?: string } | null, outcome: string): string {
+  if (!transaction?.withDrafts) return `${SETTINGS}?gmail=${outcome}`;
+  const base = safeReturnTo(transaction.returnTo, "/");
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}drafts=${outcome === "connected" ? "enabled" : outcome}`;
+}
 
 /**
  * Schedule the initial sync after the response is sent. Outside a Next.js
@@ -46,12 +55,12 @@ export async function GET(request: Request): Promise<Response> {
     return redirect(`${SETTINGS}?gmail=invalid_state`, 303, [clearTx]);
   }
   if (new URL(request.url).searchParams.has("error")) {
-    return redirect(`${SETTINGS}?gmail=consent_denied`, 303, [clearTx]);
+    return redirect(outcomeUrl(transaction, "consent_denied"), 303, [clearTx]);
   }
   try {
     const result = await completeGmailConnect(auth, request.url, transaction);
     if (result.isFirstConnection) runAfterResponse(() => syncGmailMailbox(auth, { trigger: "connect" }));
-    return redirect(`${SETTINGS}?gmail=connected`, 303, [clearTx]);
+    return redirect(outcomeUrl(transaction, "connected"), 303, [clearTx]);
   } catch (err) {
     const reason = err instanceof AppError ? err.code : classifyOAuthError(err);
     const diagnostics = err instanceof MailboxError ? err.diagnostics : {};
@@ -66,6 +75,6 @@ export async function GET(request: Request): Promise<Response> {
               diagnostics.providerReason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
           ? "insufficient_scope"
           : "connect_failed";
-    return redirect(`${SETTINGS}?gmail=${outcome}`, 303, [clearTx]);
+    return redirect(outcomeUrl(transaction, outcome), 303, [clearTx]);
   }
 }

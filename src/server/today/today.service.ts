@@ -205,10 +205,30 @@ export async function getToday(auth: AuthContext, opts: TodayOptions = {}): Prom
         crmHref,
         crmName: provider ? (CRM_LABEL[provider] ?? null) : null,
         lastDetectedAt: r.lastDetectedAt?.toISOString() ?? null,
+        draftSavedAt: null,
       };
     };
 
     const scoped = open.filter(inScope).map(toItem).sort(compareTodayItems);
+    // Drafts this rep saved to Gmail (their own only; the draft text is never stored).
+    if (scoped.length) {
+      const saved = await tx.proposedAction.findMany({
+        where: {
+          organizationId: auth.organizationId,
+          createdByUserId: auth.userId,
+          actionType: "gmail.create_draft",
+          status: "EXECUTED",
+          recommendationId: { in: scoped.map((i) => i.id) },
+        },
+        select: { recommendationId: true, executedAt: true },
+      });
+      const latest = new Map<string, string>();
+      for (const a of saved) {
+        const at = a.executedAt?.toISOString();
+        if (a.recommendationId && at && at > (latest.get(a.recommendationId) ?? "")) latest.set(a.recommendationId, at);
+      }
+      for (const item of scoped) item.draftSavedAt = latest.get(item.id) ?? null;
+    }
     const filtered = filterTodayItems(scoped, opts.filter ?? "all");
     return {
       items: filtered,

@@ -10,7 +10,7 @@ import { withOrgScope } from "@/server/db/org-scope";
 import { encryptCredentialsFor, loadIntegrationCredentials } from "@/server/integrations/integrations.service";
 
 import { GmailIntegrationAdapter } from "./gmail.adapter";
-import { gmailRedirectUri, parseGmailCredentials, revokeGmailCredentials } from "./gmail.oauth";
+import { canCreateDrafts, gmailRedirectUri, parseGmailCredentials, revokeGmailCredentials } from "./gmail.oauth";
 
 /** Client-safe Gmail connection status. No token material, by construction. */
 export interface GmailStatusDTO {
@@ -99,11 +99,17 @@ export async function getGmailStatus(auth: AuthContext): Promise<GmailStatusDTO>
 /** Step 1 of connect: authorization URL + transaction bound to THIS user and organization. */
 export async function startGmailConnect(
   auth: AuthContext,
+  opts: { withDrafts?: boolean; returnTo?: string } = {},
 ): Promise<{ url: string; transaction: Omit<OAuthTransaction, "exp"> }> {
   requireRole(auth, "MEMBER");
-  const start = await adapter.beginAuthorization({ redirectUri: gmailRedirectUri() });
+  const withDrafts = opts.withDrafts === true;
+  const start = await adapter.beginAuthorization({ redirectUri: gmailRedirectUri(), withDrafts });
   await withOrgScope(auth, (tx) =>
-    recordAudit(tx, auth, { event: "gmail.connect_started", entityType: "integration" }),
+    recordAudit(tx, auth, {
+      event: "gmail.connect_started",
+      entityType: "integration",
+      metadata: withDrafts ? { withDrafts: true } : undefined,
+    }),
   );
   return {
     url: start.redirectUrl,
@@ -114,6 +120,8 @@ export async function startGmailConnect(
       codeVerifier: start.codeVerifier,
       userId: auth.userId,
       organizationId: auth.organizationId,
+      ...(withDrafts ? { withDrafts: true } : {}),
+      ...(opts.returnTo ? { returnTo: opts.returnTo } : {}),
     },
   };
 }
@@ -139,6 +147,7 @@ export async function completeGmailConnect(
     state: transaction.state,
     nonce: transaction.nonce,
     codeVerifier: transaction.codeVerifier,
+    requireCompose: transaction.withDrafts === true,
   });
 
   const out = await withOrgScope(auth, async (tx) => {
@@ -184,7 +193,11 @@ export async function completeGmailConnect(
       event: "gmail.connected",
       entityType: "integration",
       entityId: row.id,
-      metadata: { accountDomain: result.externalAccountId.split("@")[1] ?? null, mailboxChanged },
+      metadata: {
+        accountDomain: result.externalAccountId.split("@")[1] ?? null,
+        mailboxChanged,
+        draftsAllowed: canCreateDrafts(result.scopes),
+      },
     });
     return {
       integrationId: row.id,

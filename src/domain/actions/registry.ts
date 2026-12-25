@@ -65,16 +65,19 @@ export const ACTION_REGISTRY = {
   },
   "gmail.create_draft": {
     type: "gmail.create_draft",
-    description: "Create a Gmail draft for the user to review. Nothing is sent.",
+    description: "Save a draft in the user's own Gmail for them to review and send themselves. Nothing is sent.",
     provider: "GMAIL",
     capability: "email.draft",
     consequential: false,
     minRole: "MEMBER",
+    // No subject or body here: proposed actions are readable by the whole
+    // organization and kept forever, while email text is owner-private and
+    // deleted after 30 days. The text is handed to the executor in memory and
+    // must hash to contentSha256 (see src/server/drafts).
     payloadSchema: z
       .object({
         to: z.array(emailAddress).min(1).max(20),
-        subject: nonEmpty(300),
-        bodyText: nonEmpty(20_000),
+        contentSha256: z.string().regex(/^[0-9a-f]{64}$/),
         threadId: z.string().max(200).optional(),
       })
       .strict(),

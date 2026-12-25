@@ -24,6 +24,10 @@ export interface OAuthTransaction {
   codeVerifier: string;
   userId?: string;
   organizationId?: string;
+  /** Gmail only: this consent also asks for draft permission (gmail.compose). */
+  withDrafts?: boolean;
+  /** Same-site path to return to after the callback (validated again on use). */
+  returnTo?: string;
   exp: number; // epoch seconds
 }
 

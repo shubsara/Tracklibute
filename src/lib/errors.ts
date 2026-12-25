@@ -65,3 +65,12 @@ export class UpstreamServiceError extends AppError {
   readonly status = 502;
   readonly code = "upstream_error";
 }
+
+/** The rep's Gmail grant cannot create drafts yet; they must allow it once. */
+export class DraftPermissionRequiredError extends AppError {
+  readonly status = 409;
+  readonly code = "draft_permission_required";
+  constructor(message = "Allow Tracklibute to save drafts in your Gmail first.") {
+    super(message);
+  }
+}
