@@ -23,6 +23,9 @@ export default function PrivacyPage() {
           <strong>Gmail data (only if you connect Gmail):</strong> for emails from the last 90 days and new emails after that, we read the sender, recipients (to, cc, bcc), subject, a short preview, the plain-text body (up to 50,000 characters per email), dates, Gmail labels and threading headers. We skip drafts, spam, trash and chats. We do not read or store attachments.
         </li>
         <li>
+          <strong>Follow-up drafts (only if you use Draft follow-up):</strong> when you ask for a draft, we use the reason the deal or lead was flagged, its CRM details and up to three recent emails from your own mailbox to write it. If you save it, we create it in your Gmail drafts. We do not store the text of drafts; we keep a record that a draft was saved, who it was addressed to and when.
+        </li>
+        <li>
           <strong>CRM data (only if your team connects a CRM):</strong> contacts, companies, deals, deal stages, owners and related dates from HubSpot, Pipedrive or Zoho, read-only.
         </li>
         <li>
@@ -36,7 +39,7 @@ export default function PrivacyPage() {
 
       <h2>2. How we use it</h2>
       <p>
-        We use your data only to provide Tracklibute&rsquo;s features: matching emails to CRM deals, showing which deals and leads need follow-up, and showing your daily follow-up list. We also use it to keep the service secure and fix problems.
+        We use your data only to provide Tracklibute&rsquo;s features: matching emails to CRM deals, showing which deals and leads need follow-up, showing your daily follow-up list, and writing follow-up drafts when you ask for one. We also use it to keep the service secure and fix problems.
       </p>
       <p>We do not sell your data, use it for advertising, or use it to train AI models.</p>
 
@@ -45,7 +48,7 @@ export default function PrivacyPage() {
         Tracklibute&rsquo;s use and transfer of information received from Google APIs to any other app will adhere to the <a href={GOOGLE_POLICY}>Google API Services User Data Policy</a>, including the Limited Use requirements. In particular:
       </p>
       <ul>
-        <li>Gmail access is read-only. Tracklibute cannot send, delete or change your emails.</li>
+        <li>Gmail access is read-only unless you use Draft follow-up. Then, with your permission, Tracklibute can save a draft you have reviewed into your Gmail drafts. Google&rsquo;s permission for drafts also covers sending, but Tracklibute only creates drafts: it never sends, deletes or changes your emails.</li>
         <li>We use Gmail data only to provide the features you can see in the app.</li>
         <li>We do not transfer Gmail data to others except to provide those features, for security, to comply with law, or as part of a merger or sale with notice to you.</li>
         <li>We do not use Gmail data for advertising, and we do not use it to create, train or improve general AI or machine-learning models.</li>

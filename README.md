@@ -550,6 +550,34 @@ Google's limits (Usage limits page, updated 2026-09-10):
 
 ---
 
+## Follow-up drafts
+
+From the Today panel a rep clicks **Draft follow-up**, edits the draft, and
+clicks **Save to Gmail drafts**. Tracklibute never sends email.
+
+```
+ Today panel ─▶ POST /api/recommendations/:id/draft       (AI writes; nothing stored)
+            └─▶ POST /api/recommendations/:id/draft/save  (gmail.create_draft ─▶ users.drafts.create)
+```
+
+- **Context:** the flag reasons, deal or lead facts, and the last 3 emails of
+  the newest thread with the contact, from the rep's **own** mailbox only.
+  Email text is wrapped as untrusted data in the prompt.
+- **AI provider:** `src/server/ai` is provider-neutral (`AiTextProvider`).
+  Anthropic is the only implementation for now; set `ANTHROPIC_API_KEY`
+  (and optionally `ANTHROPIC_MODEL`). Without a key the button reports that
+  drafting isn't set up.
+- **Gmail permission:** the normal Gmail connect stays read-only. The first
+  save asks Google once for `gmail.compose` (incremental consent via
+  `/api/integrations/gmail/connect?drafts=1`). Send, modify and full-mailbox
+  scopes are still refused. A later plain reconnect drops draft permission,
+  and the panel asks again.
+- **What is stored:** the proposed action keeps recipients, the Gmail thread
+  id and a SHA-256 of subject + body, never the text, because proposed actions
+  are organization-readable and kept. The executor gets the text in memory and
+  checks the hash. The audit log records counts and the model, not text.
+- **Google Cloud:** add `gmail.compose` to the OAuth consent screen's scopes.
+
 ## Security model
 
 - **Authentication boundary:** `AuthContext` comes from a server-side session plus

@@ -30,10 +30,18 @@ interface Grant {
 interface AccessToken {
   mailbox: string;
   expiresAt: number;
+  scope?: string;
+}
+
+export interface FakeDraft {
+  id: string;
+  threadId: string | null;
+  raw: string;
 }
 
 export class FakeMailbox {
   messages = new Map<string, GmailMessage>();
+  drafts: FakeDraft[] = [];
   history: Array<{ id: number; added?: string[]; deleted?: string[]; labels?: string[] }> = [];
   historyId = 1000;
   /** History records older than this are "expired" (Gmail returns 404). */
@@ -78,6 +86,7 @@ function quotaCost(method: string | undefined, path: string): number {
   if (path.startsWith("/messages/")) return 20;
   if (path.startsWith("/threads/")) return 40;
   if (path === "/history") return 2;
+  if (path === "/drafts") return 10;
   return method ? 0 : 0;
 }
 
@@ -177,13 +186,14 @@ export class FakeGoogle {
   }
 
   /** Issue tokens directly (for sync tests that skip the consent dance). */
-  issueTokens(mailbox: string, opts: { expiresInSeconds?: number } = {}) {
+  issueTokens(mailbox: string, opts: { expiresInSeconds?: number; scope?: string } = {}) {
     const access = `at-${randomBytes(12).toString("hex")}`;
     const refresh = `rt-${randomBytes(12).toString("hex")}`;
     const ttl = opts.expiresInSeconds ?? this.accessTokenTtlSeconds;
-    this.accessTokens.set(access, { mailbox, expiresAt: Date.now() + ttl * 1000 });
-    this.refreshTokens.set(refresh, { mailbox, revoked: false, scope: "https://www.googleapis.com/auth/gmail.readonly" });
-    return { accessToken: access, refreshToken: refresh, expiresAt: Date.now() + ttl * 1000, scope: "openid email https://www.googleapis.com/auth/gmail.readonly" };
+    const scope = opts.scope ?? "openid email https://www.googleapis.com/auth/gmail.readonly";
+    this.accessTokens.set(access, { mailbox, expiresAt: Date.now() + ttl * 1000, scope });
+    this.refreshTokens.set(refresh, { mailbox, revoked: false, scope });
+    return { accessToken: access, refreshToken: refresh, expiresAt: Date.now() + ttl * 1000, scope };
   }
 
   revokeRefreshToken(token: string): void {
@@ -278,7 +288,7 @@ export class FakeGoogle {
       if (challenge !== grant.codeChallenge) return this.send(res, 400, { error: "invalid_grant", error_description: "pkce" });
       if (form.get("redirect_uri") !== grant.redirectUri) return this.send(res, 400, { error: "redirect_uri_mismatch" });
       const access = `at-${randomBytes(12).toString("hex")}`;
-      this.accessTokens.set(access, { mailbox: grant.email, expiresAt: Date.now() + this.accessTokenTtlSeconds * 1000 });
+      this.accessTokens.set(access, { mailbox: grant.email, expiresAt: Date.now() + this.accessTokenTtlSeconds * 1000, scope: grant.scope });
       const body: Record<string, unknown> = {
         access_token: access,
         token_type: "Bearer",
@@ -298,13 +308,13 @@ export class FakeGoogle {
       const r = this.refreshTokens.get(form.get("refresh_token") ?? "");
       if (!r || r.revoked) return this.send(res, 400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
       const access = `at-${randomBytes(12).toString("hex")}`;
-      this.accessTokens.set(access, { mailbox: r.mailbox, expiresAt: Date.now() + this.accessTokenTtlSeconds * 1000 });
+      this.accessTokens.set(access, { mailbox: r.mailbox, expiresAt: Date.now() + this.accessTokenTtlSeconds * 1000, scope: r.scope });
       return this.send(res, 200, { access_token: access, token_type: "Bearer", expires_in: this.accessTokenTtlSeconds, scope: r.scope });
     }
     return this.send(res, 400, { error: "unsupported_grant_type" });
   }
 
-  private gmail(req: IncomingMessage, res: ServerResponse, url: URL): void {
+  private async gmail(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
     const at = this.accessTokens.get(token);
     if (!at || at.expiresAt <= Date.now()) {
@@ -328,6 +338,19 @@ export class FakeGoogle {
     }
 
     if (path === "/profile") return this.send(res, 200, { emailAddress: box.address, historyId: String(box.historyId) });
+
+    if (path === "/drafts" && req.method === "POST") {
+      if (!(at.scope ?? "").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.compose")) {
+        return this.send(res, 403, { error: { code: 403, status: "PERMISSION_DENIED", errors: [{ reason: "insufficientPermissions" }] } });
+      }
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { message?: { raw?: string; threadId?: string } };
+      if (!body.message?.raw) return this.send(res, 400, { error: { code: 400, errors: [{ reason: "invalidArgument" }] } });
+      const draft: FakeDraft = { id: `r-${randomBytes(6).toString("hex")}`, threadId: body.message.threadId ?? null, raw: body.message.raw };
+      box.drafts.push(draft);
+      return this.send(res, 200, { id: draft.id, message: { id: `m-${draft.id}`, threadId: draft.threadId ?? `t-${draft.id}` } });
+    }
 
     if (path === "/messages") {
       const after = Number((url.searchParams.get("q") ?? "").match(/after:(\d+)/)?.[1] ?? 0) * 1000;

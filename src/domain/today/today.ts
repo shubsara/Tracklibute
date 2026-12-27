@@ -42,6 +42,8 @@ export interface TodayItem {
   crmHref: string | null;
   crmName: string | null;
   lastDetectedAt: string | null;
+  /** When the signed-in rep last saved a follow-up draft for this item to Gmail. */
+  draftSavedAt: string | null;
 }
 
 const SEVERITY_RANK: Record<TodayItem["severity"], number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };

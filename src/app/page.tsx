@@ -8,12 +8,13 @@ import { getToday } from "@/server/today/today.service";
 
 import { Landing } from "./_legal/landing";
 import { TONE_BOX, TONE_EDGE, ToneChip } from "./_today/chip";
+import { DraftPanel } from "./_today/draft-panel";
 
 export const dynamic = "force-dynamic";
 
 const DEFAULT_TIME_ZONE = "Asia/Kolkata";
 
-type Search = { filter?: string; mine?: string; id?: string };
+type Search = { filter?: string; mine?: string; id?: string; drafts?: string };
 
 function href(params: { filter: TodayFilter; mine: boolean; id?: string }): string {
   const q = new URLSearchParams();
@@ -61,7 +62,21 @@ function ActionButton({ id, action, label, returnTo, primary, extra }: { id: str
   );
 }
 
-function Detail({ item, canAct, returnTo, timeZone }: { item: TodayItem; canAct: boolean; returnTo: string; timeZone: string }) {
+function Detail({
+  item,
+  canAct,
+  returnTo,
+  itemHref,
+  draftsOutcome,
+  timeZone,
+}: {
+  item: TodayItem;
+  canAct: boolean;
+  returnTo: string;
+  itemHref: string;
+  draftsOutcome: string | null;
+  timeZone: string;
+}) {
   const when = (iso: string) =>
     new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
   return (
@@ -111,6 +126,12 @@ function Detail({ item, canAct, returnTo, timeZone }: { item: TodayItem; canAct:
           </ol>
         )}
       </div>
+
+      {canAct && (
+        <div className="border-t border-line pt-4">
+          <DraftPanel recommendationId={item.id} returnTo={itemHref} draftSavedAt={item.draftSavedAt} permissionOutcome={draftsOutcome} />
+        </div>
+      )}
 
       {canAct ? (
         <div className="flex flex-wrap gap-2 border-t border-line pt-4">
@@ -222,7 +243,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </section>
 
         {selected ? (
-          <Detail item={selected} canAct={canAct} returnTo={returnTo} timeZone={timeZone} />
+          <Detail
+            item={selected}
+            canAct={canAct}
+            returnTo={returnTo}
+            itemHref={href({ filter, mine, id: selected.id })}
+            draftsOutcome={sp.id === selected.id && typeof sp.drafts === "string" ? sp.drafts.slice(0, 40) : null}
+            timeZone={timeZone}
+          />
         ) : (
           <section className="hidden rounded-xl border border-dashed border-line p-6 text-sm text-muted lg:block">
             When something needs a follow-up, it shows here with the reason and the last activity.

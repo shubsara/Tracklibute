@@ -5,8 +5,14 @@ import type { FakeGoogle } from "./fake-google";
 import { ownerDb } from "./fixtures";
 
 /** Arrange a CONNECTED Gmail integration for `auth` (as if OAuth had completed). */
-export async function connectGmailFixture(google: FakeGoogle, auth: AuthContext, mailbox: string, opts: { expiresInSeconds?: number } = {}) {
-  const tokens = google.issueTokens(mailbox, opts);
+export async function connectGmailFixture(
+  google: FakeGoogle,
+  auth: AuthContext,
+  mailbox: string,
+  opts: { expiresInSeconds?: number; withDrafts?: boolean } = {},
+) {
+  const scope = `openid email https://www.googleapis.com/auth/gmail.readonly${opts.withDrafts ? " https://www.googleapis.com/auth/gmail.compose" : ""}`;
+  const tokens = google.issueTokens(mailbox, { expiresInSeconds: opts.expiresInSeconds, scope });
   const row = await ownerDb().integration.create({
     data: {
       organizationId: auth.organizationId,
@@ -15,7 +21,7 @@ export async function connectGmailFixture(google: FakeGoogle, auth: AuthContext,
       connectedByUserId: auth.userId,
       externalAccountId: mailbox,
       status: "CONNECTED",
-      scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+      scopes: scope.split(" "),
     },
   });
   await ownerDb().integration.update({

@@ -14,17 +14,30 @@ import {
 
 /**
  * Gmail connection OAuth — separate from sign-in and separately consented.
- * Read-only: Tracklibute never requests send / modify / compose here.
+ *
+ * The normal connect is read-only. A rep who clicks "Draft follow-up" for the
+ * first time is sent through a second consent that adds gmail.compose, the
+ * narrowest Google scope that can create drafts. Tracklibute only ever calls
+ * drafts.create with it: there is no executor for sending (gmail.send_email
+ * is consequential and has no handler), and send / modify / full-mailbox
+ * scopes are still refused outright.
  */
 export const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+export const GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
 export const GMAIL_CONNECT_SCOPE = `openid email ${GMAIL_READONLY_SCOPE}`;
+export const GMAIL_CONNECT_WITH_DRAFTS_SCOPE = `${GMAIL_CONNECT_SCOPE} ${GMAIL_COMPOSE_SCOPE}`;
 const FORBIDDEN_SCOPES = [
   "https://mail.google.com/",
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/gmail.modify",
-  "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/gmail.insert",
 ];
+
+/** True when a stored Gmail grant can create drafts. */
+export function canCreateDrafts(scopes: readonly string[] | string | null | undefined): boolean {
+  const list = typeof scopes === "string" ? scopes.split(/\s+/) : (scopes ?? []);
+  return list.includes(GMAIL_COMPOSE_SCOPE);
+}
 const EXPIRY_SKEW_MS = 60_000;
 
 export interface GmailCredentials {
@@ -53,10 +66,10 @@ export function needsRefresh(creds: GmailCredentials, now = Date.now()): boolean
   return creds.expiresAt - EXPIRY_SKEW_MS <= now;
 }
 
-export async function beginGmailAuthorization(loginHint?: string) {
+export async function beginGmailAuthorization(loginHint?: string, opts: { withDrafts?: boolean } = {}) {
   return startAuthorization({
     redirectUri: gmailRedirectUri(),
-    scope: GMAIL_CONNECT_SCOPE,
+    scope: opts.withDrafts ? GMAIL_CONNECT_WITH_DRAFTS_SCOPE : GMAIL_CONNECT_SCOPE,
     extraParams: {
       access_type: "offline",
       prompt: "consent",
@@ -71,6 +84,8 @@ export async function exchangeGmailCode(input: {
   state: string;
   nonce: string;
   codeVerifier: string;
+  /** The consent asked for draft permission; refuse a grant without it. */
+  requireCompose?: boolean;
 }): Promise<{ credentials: GmailCredentials; scopes: string[] }> {
   const { tokens } = await completeAuthorization({
     requestUrl: input.requestUrl,
@@ -82,6 +97,9 @@ export async function exchangeGmailCode(input: {
   const scopes = (tokens.scope ?? "").split(/\s+/).filter(Boolean);
   if (!scopes.includes(GMAIL_READONLY_SCOPE)) {
     throw new ValidationError("Gmail read access was not granted. Please allow access and try again.");
+  }
+  if (input.requireCompose && !scopes.includes(GMAIL_COMPOSE_SCOPE)) {
+    throw new ValidationError("Permission to save drafts in Gmail was not granted. Please allow it and try again.");
   }
   if (scopes.some((s) => FORBIDDEN_SCOPES.includes(s))) {
     throw new ValidationError("Unexpected Gmail permissions were granted; connection refused.");

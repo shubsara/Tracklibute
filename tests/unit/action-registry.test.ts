@@ -50,7 +50,7 @@ describe("closed action registry", () => {
   });
 
   it("enforces the minimum role to propose", () => {
-    const res = validateProposal(viewer, "gmail.create_draft", { to: ["a@b.co"], subject: "s", bodyText: "b" });
+    const res = validateProposal(viewer, "gmail.create_draft", { to: ["a@b.co"], contentSha256: "a".repeat(64) });
     expect(res).toMatchObject({ ok: false });
   });
 
