@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 interface Draft {
   to: string[];
@@ -41,22 +41,6 @@ export function DraftPanel({
   const allowUrl = `/api/integrations/gmail/connect?drafts=1&returnTo=${encodeURIComponent(returnTo)}`;
   const storageKey = `tl-draft-${recommendationId}`;
 
-  // Keep the edited draft across Google's consent screen (this tab only), then restore it.
-  useEffect(() => {
-    if (permissionOutcome !== "enabled") return;
-    const kept = window.sessionStorage.getItem(storageKey);
-    window.sessionStorage.removeItem(storageKey);
-    if (!kept) return;
-    try {
-      const restored = JSON.parse(kept) as Draft;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore after a full-page redirect
-      setDraft({ ...restored, canSave: true });
-      setNeedsPermission(false);
-    } catch {
-      // Ignore a damaged copy; the rep can write the draft again.
-    }
-  }, [permissionOutcome, storageKey]);
-
   async function write() {
     setBusy("write");
     setError(null);
@@ -75,14 +59,20 @@ export function DraftPanel({
   }
 
   async function save() {
-    if (!draft) return;
+    if (draft) await saveDraft(draft);
+  }
+
+  /** Saves `d` to Gmail drafts. On any failure the draft stays on screen to retry. */
+  async function saveDraft(d: Draft) {
+    setDraft(d);
+    setNeedsPermission(false);
     setBusy("save");
     setError(null);
     try {
       const res = await fetch(`/api/recommendations/${recommendationId}/draft/save`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to: draft.to, subject: draft.subject, bodyText: draft.bodyText, threadId: draft.threadId }),
+        body: JSON.stringify({ to: d.to, subject: d.subject, bodyText: d.bodyText, threadId: d.threadId }),
       });
       const body = (await res.json().catch(() => ({}))) as ApiError & { data?: { savedAt: string; inThread: boolean } };
       if (body.error?.code === "draft_permission_required") {
@@ -101,14 +91,39 @@ export function DraftPanel({
     }
   }
 
+  const saveAfterConsent = useEffectEvent((d: Draft) => {
+    void saveDraft(d);
+  });
+
+  // Keep the edited draft across Google's consent screen (this tab only). Back
+  // from Google with permission, save it straight away: the rep already asked
+  // to save it, and allowing drafts was the only step missing.
+  useEffect(() => {
+    if (permissionOutcome !== "enabled") return;
+    // Drop `drafts=` from the address so a reload doesn't show the outcome again.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("drafts")) {
+      url.searchParams.delete("drafts");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    const kept = window.sessionStorage.getItem(storageKey);
+    window.sessionStorage.removeItem(storageKey);
+    if (!kept) return;
+    let restored: Draft;
+    try {
+      restored = { ...(JSON.parse(kept) as Draft), canSave: true };
+    } catch {
+      return; // A damaged copy: the rep can write the draft again.
+    }
+    saveAfterConsent(restored);
+  }, [permissionOutcome, storageKey]);
+
   const button = "rounded-lg border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-page disabled:opacity-60";
   const primary = "rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60";
 
   return (
     <div className="space-y-3">
-      {permissionOutcome === "enabled" && !savedAt && (
-        <p className="text-sm text-good-fg">Gmail drafts are allowed. You can save the draft now.</p>
-      )}
+      {permissionOutcome === "enabled" && busy === "save" && <p className="text-sm text-muted">Gmail drafts are allowed. Saving your draft…</p>}
       {permissionOutcome && permissionOutcome !== "enabled" && (
         <p className="text-sm text-risk-fg">Google didn&apos;t allow saving drafts, so nothing was saved.</p>
       )}
