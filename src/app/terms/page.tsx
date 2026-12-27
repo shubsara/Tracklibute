@@ -14,7 +14,7 @@ export default function TermsPage() {
       </p>
 
       <h2>1. The service</h2>
-      <p>Tracklibute connects to your team&rsquo;s CRM and your Gmail, read-only, to show which deals and leads need follow-up. It does not send, delete or change emails, and it does not write to your CRM.</p>
+      <p>Tracklibute connects to your team&rsquo;s CRM and your Gmail, read-only, to show which deals and leads need follow-up. If you use Draft follow-up and allow it, Tracklibute can also save drafts in your Gmail for you to review and send yourself. It never sends, deletes or changes emails, and it does not write to your CRM.</p>
 
       <h2>2. Early access</h2>
       <p>Tracklibute is in early access. Features may change, and the service may have errors or downtime. We will tell you about major changes.</p>

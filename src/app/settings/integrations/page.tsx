@@ -135,7 +135,7 @@ export default async function IntegrationsPage({
             ) : (
               <p className="text-xs text-neutral-500">Viewers cannot connect a mailbox.</p>
             )}
-            <p className="text-xs text-neutral-500">Read-only access. Only you can see your synced email.</p>
+            <p className="text-xs text-neutral-500">Read-only access. Only you can see your synced email. Saving follow-up drafts asks for permission separately, the first time you use it.</p>
           </>
         )}
       </div>
